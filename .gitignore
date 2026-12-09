@@ -1,0 +1,10 @@
+# 构建产物
+bin/
+obj/
+*.user
+
+# 识别模型约 300MB，不入库；下载地址见 README
+/models/
+
+# 发布产物
+/dist/

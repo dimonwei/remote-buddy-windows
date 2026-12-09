@@ -1,0 +1,73 @@
+﻿<Window x:Class="RemoteBuddy.App.Views.VoiceHudWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:resources="clr-namespace:RemoteBuddy.App.Resources"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        ShowActivated="False" ShowInTaskbar="False" Focusable="False"
+        Topmost="True" SizeToContent="WidthAndHeight"
+        FontFamily="Alibaba PuHuiTi 3.0, Microsoft YaHei UI, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal">
+
+    <!--
+        语音输入提示浮层。
+
+        三条硬约束（违反任何一条都会让上屏功能失效）：
+        1. 绝不抢焦点：ShowActivated=False + NOACTIVATE 窗口样式。
+        2. 鼠标穿透：IsHitTestVisible=False + TRANSPARENT 样式。
+        3. 窗口只创建一次反复复用。
+
+        视觉：银灰浮层，圆角与描边跟窗口里的卡片保持同一套（圆角 10、1px 细边），
+        波形是电子绿的细直线段。颜色全部走主题资源键，明暗切换时自动跟着变。
+
+        内容只有一行：图标 + 波形 + 秒数。出问题时秒数让位给一句话，
+        别的一概不显示 —— 浮层是给眼睛扫一眼的，不是给人读说明书的。
+    -->
+
+    <!-- ⚠️ 外面这层 26 的留白不是装饰。
+         窗口是 AllowsTransparency 的，投影靠 DropShadowEffect 画；效果的外扩范围
+         超出窗口矩形就会被裁掉，而且被裁的那一圈会露出投影位图的方形边界 ——
+         就是「圆角卡片外头能看到一层方形底图」那个 bug。
+         留够 26（模糊半径 18 + 下移 2，两侧都够），投影才完整落在窗口内部。 -->
+    <Grid Margin="26">
+
+        <!-- 整体不参与命中测试：鼠标点不到它，焦点永远留在用户正在打字的地方 -->
+        <Border x:Name="HudCard" IsHitTestVisible="False"
+                Background="{DynamicResource HudBackgroundBrush}"
+                BorderBrush="{DynamicResource HudBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10" Padding="16,12">
+            <Border.Effect>
+                <!-- 淡淡一层投影，够把它从桌面内容里托起来就行 -->
+                <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="2" Opacity="0.22"/>
+            </Border.Effect>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+
+                <!-- 状态图标：聆听是麦克风、识别是时钟、成功是对勾、出问题是警示。
+                     四种状态共用同一块画布，尺寸和位置不变，切换时不会跳。 -->
+                <resources:Icon x:Name="MicGlyph" Kind="Microphone" Size="17"
+                                VerticalAlignment="Center" Margin="0,0,12,0"
+                                Foreground="{DynamicResource AudioWaveBrush}"/>
+
+                <!-- 音频波形：12 根电子绿细线段，高度由实时音量驱动 -->
+                <Canvas x:Name="WaveCanvas" Width="84" Height="26"
+                        VerticalAlignment="Center" Margin="0,0,12,0"/>
+
+                <!-- 秒数 与 一句话说明 共用这一格：
+                     聆听时只有秒数；出问题时秒数收起、换成一句话。
+                     两者永不并存，卡片不会因为多一行而突然变高。 -->
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="DurationText" Text="0.0 秒"
+                               FontSize="14" FontWeight="Medium"
+                               Foreground="{DynamicResource PrimaryTextBrush}"
+                               TextOptions.TextFormattingMode="Ideal"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="NoteText" Text="" Visibility="Collapsed"
+                               FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource PrimaryTextBrush}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,100 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>RemoteBuddy.App</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- .NET 10 marks the apphost (including the single-file host) CET-compatible by
+         default. Older Windows 10 builds without CET kernel support terminate at
+         startup with exit code 0x80131506 before managed code can run. -->
+    <CETCompat>false</CETCompat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Resources\app.ico" />
+    <Resource Include="Resources\app.png" />
+    <Resource Include="Resources\ChromecastG9N9NPhoto.png" />
+    <ProjectReference Include="..\RemoteBuddy.Core\RemoteBuddy.Core.csproj" />
+    <ProjectReference Include="..\RemoteBuddy.Platform.Windows\RemoteBuddy.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
+  </ItemGroup>
+
+  <!-- 本地语音识别模型与热词清单随程序一起部署。
+       模型约 165MB，只在存在时复制，缺失时程序退回原版行为而非启动失败。
+       模型仓库自带的测试音频与 Python 校验脚本不参与分发。 -->
+  <ItemGroup>
+    <None Include="$(MSBuildProjectDirectory)/../../models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/**"
+          Exclude="$(MSBuildProjectDirectory)/../../models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/test_wavs/**;$(MSBuildProjectDirectory)/../../models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/test_onnx.py"
+          Link="models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('$(MSBuildProjectDirectory)/../../models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03')" />
+    <None Include="$(MSBuildProjectDirectory)/../../hotwords.txt"
+          Link="hotwords.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          Condition="Exists('$(MSBuildProjectDirectory)/../../hotwords.txt')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RemoteBuddy.Tests" />
+  </ItemGroup>
+
+  <Target Name="PublishWindowsRuntimeNotices" AfterTargets="Publish"
+          Condition="'$(SelfContained)' == 'true' And $(RuntimeIdentifier.StartsWith('win-'))">
+    <ItemGroup>
+      <_CoreRuntimePack Include="@(ResolvedRuntimePack)"
+                        Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+      <_DesktopRuntimePack Include="@(ResolvedRuntimePack)"
+                           Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.WindowsDesktop.App'" />
+    </ItemGroup>
+    <Error Condition="'@(_CoreRuntimePack)' == '' Or '@(_DesktopRuntimePack)' == ''"
+           Text="Cannot resolve the Windows runtime packs for the required redistributable notices." />
+    <PropertyGroup>
+      <_RuntimeNoticeDirectory>$(PublishDir)licenses/dotnet</_RuntimeNoticeDirectory>
+      <_DesktopRuntimeVersion>@(_DesktopRuntimePack->'%(NuGetPackageVersion)')</_DesktopRuntimeVersion>
+      <_WpfNoticePath>$(MSBuildProjectDirectory)/../../licenses/dotnet-wpf/$(_DesktopRuntimeVersion)/THIRD-PARTY-NOTICES.TXT</_WpfNoticePath>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_WpfNoticePath)')"
+           Text="Add the matching upstream WPF third-party notices at licenses/dotnet-wpf/$(_DesktopRuntimeVersion)/THIRD-PARTY-NOTICES.TXT before publishing Windows Desktop $(_DesktopRuntimeVersion)." />
+    <Copy SourceFiles="@(_CoreRuntimePack->'%(PackageDirectory)/LICENSE.TXT')"
+          DestinationFiles="$(_RuntimeNoticeDirectory)/NETCore-LICENSE.TXT" />
+    <Copy SourceFiles="@(_CoreRuntimePack->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')"
+          DestinationFiles="$(_RuntimeNoticeDirectory)/NETCore-THIRD-PARTY-NOTICES.TXT" />
+    <Copy SourceFiles="@(_DesktopRuntimePack->'%(PackageDirectory)/LICENSE')"
+          DestinationFiles="$(_RuntimeNoticeDirectory)/WindowsDesktop-LICENSE.TXT" />
+    <Copy SourceFiles="$(_WpfNoticePath)"
+          DestinationFiles="$(_RuntimeNoticeDirectory)/WPF-THIRD-PARTY-NOTICES.TXT" />
+  </Target>
+
+  <!-- Match the commit date and count used by scripts/release-metadata.sh for builds without an explicit version. -->
+  <Target Name="SetLocalGitVersion" BeforeTargets="GetAssemblyVersion"
+          Condition="'$(Version)' == '1.0.0' and '$(DesignTimeBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)/../../.git')">
+    <Exec Command="git rev-list --timestamp -1 HEAD" WorkingDirectory="$(MSBuildProjectDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="Low" StandardErrorImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_LocalGitHead" />
+      <Output TaskParameter="ExitCode" PropertyName="_LocalGitHeadExitCode" />
+    </Exec>
+    <PropertyGroup Condition="'$(_LocalGitHeadExitCode)' == '0' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(_LocalGitHead)', '^[0-9]+ [0-9a-f]+$'))">
+      <_LocalGitCommitTime>$([System.Text.RegularExpressions.Regex]::Replace('$(_LocalGitHead)', ' .+$', ''))</_LocalGitCommitTime>
+      <_LocalGitCommitId>$([System.Text.RegularExpressions.Regex]::Replace('$(_LocalGitHead)', '^[0-9]+ ', ''))</_LocalGitCommitId>
+    </PropertyGroup>
+    <Exec Command="git rev-list --count $(_LocalGitCommitId)" WorkingDirectory="$(MSBuildProjectDirectory)"
+          Condition="'$(_LocalGitCommitId)' != ''" ConsoleToMSBuild="true" IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="Low" StandardErrorImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_LocalGitCommitCount" />
+      <Output TaskParameter="ExitCode" PropertyName="_LocalGitCommitCountExitCode" />
+    </Exec>
+    <PropertyGroup Condition="'$(_LocalGitCommitCountExitCode)' == '0'">
+      <_LocalGitBuildDate>$([System.DateTimeOffset]::FromUnixTimeSeconds($(_LocalGitCommitTime)).UtcDateTime.AddHours(8).ToString('yy.MM.dd', $([System.Globalization.CultureInfo]::GetCultureInfo(''))))</_LocalGitBuildDate>
+      <Version>$(_LocalGitBuildDate).$(_LocalGitCommitCount)</Version>
+    </PropertyGroup>
+    <Warning Condition="'$(_LocalGitCommitCountExitCode)' != '0'"
+             Text="Could not read local Git version metadata. Using the default application version." />
+  </Target>
+</Project>

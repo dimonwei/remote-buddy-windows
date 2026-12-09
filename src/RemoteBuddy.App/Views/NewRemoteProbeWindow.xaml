@@ -1,0 +1,223 @@
+﻿<Window x:Class="RemoteBuddy.App.Views.NewRemoteProbeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:resources="clr-namespace:RemoteBuddy.App.Resources"
+        xmlns:controls="clr-namespace:RemoteBuddy.App.Views.Controls"
+        Title="检测遥控器 - Remote Buddy"
+        Width="760" Height="620" MinWidth="680" MinHeight="540"
+        Icon="pack://application:,,,/RemoteBuddy.App;component/Resources/app.ico"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        resources:MacWindowChrome.IsEnabled="True"
+        Background="{DynamicResource PrimaryBackgroundBrush}"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        PreviewKeyUp="OnWindowPreviewKeyUp">
+
+    <!-- 这扇窗故意可拉伸：检测会挂出一堆步骤与日志行，长度事先不可知。
+         主窗口固定尺寸是因为它是定长表单页，别照着主窗口「修掉」这个。 -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <controls:MacTitleBar Grid.Row="0" TitleText="检测遥控器"/>
+
+        <Grid Grid.Row="1" Margin="24,10,24,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 标题与主操作。原来这里是六步向导 + 品牌/型号/备注表单，
+                 本程序只服务 Chromecast 一款遥控器，这些采集项没有意义了。 -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                <TextBlock Text="检测遥控器" FontSize="20" FontWeight="SemiBold"
+                           Foreground="{DynamicResource PrimaryTextBrush}"/>
+                <TextBlock Text="选中已配对的遥控器，按几下实体键，能看到反应就说明连接正常。"
+                           FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                           TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+
+            <ScrollViewer Grid.Row="1" Style="{DynamicResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- 状态与刷新 -->
+                    <DockPanel Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Style="{StaticResource CompactButtonStyle}" Margin="0,0,8,0"
+                                    Command="{Binding OpenBluetoothSettingsCommand}" Content="打开蓝牙设置"/>
+                            <Button Margin="0,0,8,0" Padding="16,7" Command="{Binding RefreshDevicesCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <resources:Icon Kind="Refresh" Style="{StaticResource IconStyle}" Margin="0,0,6,0"/>
+                                    <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource PrimaryButtonStyle}" Padding="16,7"
+                                    Command="{Binding QuickButtonTestCommand}"
+                                    IsEnabled="{Binding CanQuickButtonTest}"
+                                    Content="开始按键测试"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"
+                                             Fill="{Binding IsBluetoothAvailable, Converter={StaticResource BoolToBrushConverter}}"/>
+                                    <TextBlock Text="系统蓝牙" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="10,4">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"
+                                             Fill="{Binding IsAdministrator, Converter={StaticResource BoolToBrushConverter}}"/>
+                                    <TextBlock Text="管理员权限" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- 设备列表：蓝牙侧与按键侧各一列 -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="14,12">
+                            <StackPanel>
+                                <TextBlock Text="蓝牙设备" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8"/>
+                                <TextBlock Text="没有发现已配对的设备。先在系统蓝牙里配对，按一下遥控器上的键唤醒，再点「刷新」。"
+                                           FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
+                                           Visibility="{Binding HasBleCandidates, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}"/>
+                                <ListBox ItemsSource="{Binding BleCandidates}" SelectedItem="{Binding SelectedBleCandidate, Mode=TwoWay}"
+                                         Background="Transparent" BorderThickness="0" MaxHeight="200">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,2">
+                                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Medium"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding FormattedAddress}" FontSize="11" FontFamily="Consolas"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="14,12">
+                            <StackPanel>
+                                <TextBlock Text="按键设备" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8"/>
+                                <TextBlock Text="没有发现已配对的按键设备。确认遥控器已配对并处于唤醒状态，再点「刷新」。"
+                                           FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
+                                           Visibility="{Binding HasHidCandidates, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}"/>
+                                <ListBox ItemsSource="{Binding HidCandidates}" SelectedItem="{Binding SelectedHidCandidate, Mode=TwoWay}"
+                                         Background="Transparent" BorderThickness="0" MaxHeight="200">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,2">
+                                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Medium"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock FontSize="11" FontFamily="Consolas"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}">
+                                                    <Run Text="VID/PID "/><Run Text="{Binding VidPidLabel, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- 原始报文捕获：Google 遥控器的按键报文可能被系统截断，靠这个补 -->
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}"
+                            BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                      IsChecked="{Binding EtwCaptureEnabled, Mode=TwoWay}"
+                                      AutomationProperties.Name="原始报文捕获"/>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="原始报文捕获" FontSize="12.5" FontWeight="Medium"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                <TextBlock Text="{Binding EtwStatusText}" FontSize="11"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- 按键测试区：按下实体键，对应格子会亮 -->
+                    <Border Margin="0,12,0,0" Background="{DynamicResource CardBackgroundBrush}"
+                            BorderBrush="{DynamicResource AccentColorBrush}" BorderThickness="1" CornerRadius="10" Padding="14,12"
+                            Visibility="{Binding IsStandardButtonsStep, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding StandardProgressText}" FontSize="11.5"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="按一下遥控器上的键" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            </DockPanel>
+                            <TextBlock Text="下面是这台遥控器的全部按键。按下实体键后对应的那一格会亮起来，亮过就说明这个键能收到。"
+                                       FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+
+                            <ItemsControl ItemsSource="{Binding StandardButtonItems}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="4"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Margin" Value="0,0,8,8"/>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource InputBackgroundBrush}"
+                                                BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1"
+                                                CornerRadius="8" Padding="10,7">
+                                            <DockPanel>
+                                                <!-- 状态标记直接是矢量图标，颜色由状态色转成主题色值。
+                                                     不再指定图标字体：Icon 控件自己画路径，任何缩放都清晰。 -->
+                                                <resources:Icon DockPanel.Dock="Right" Kind="{Binding StatusKind}" Size="12"
+                                                                Margin="6,0,0,0" VerticalAlignment="Center"
+                                                                Foreground="{Binding StatusColorHex, Converter={StaticResource ThemeBrushConverter}}"/>
+                                                <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- 最近收到的报文：判断「收到了但没识别成按键」时用 -->
+                            <TextBlock Text="最近收到的报文" FontSize="11" FontWeight="Medium" Margin="0,6,0,4"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            <ItemsControl ItemsSource="{Binding RecentCapturedEventLines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="10.5" Margin="0,1"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <DockPanel Grid.Row="2" Margin="0,14,0,0" LastChildFill="False">
+                <Button DockPanel.Dock="Right" Content="关闭" Padding="18,7" Click="OnCloseClick"/>
+            </DockPanel>
+        </Grid>
+    </Grid>
+</Window>

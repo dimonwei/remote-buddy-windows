@@ -1,0 +1,102 @@
+<UserControl x:Class="RemoteBuddy.App.Views.Pages.AboutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:resources="clr-namespace:RemoteBuddy.App.Resources">
+    <ScrollViewer Style="{DynamicResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,0,24">
+
+            <!-- 照 macOS「关于本机」：居中身份区 + 设置组 + 版权 -->
+            <StackPanel HorizontalAlignment="Center" Margin="0,24,0,0">
+                <Image Source="/Resources/app.png" Width="104" Height="104"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       HorizontalAlignment="Center"/>
+
+                <TextBlock Text="遥控搭子" FontSize="24" FontWeight="SemiBold"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           HorizontalAlignment="Center" Margin="0,16,0,0"/>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,7,0,0">
+                    <TextBlock Text="版本" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    <TextBlock Text="{Binding AppVersion}" FontSize="12" FontWeight="Medium"
+                               Foreground="{DynamicResource SecondaryTextBrush}" Margin="5,0,0,0"/>
+                    <TextBlock Text="·" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="6,0,0,0"/>
+                    <TextBlock Text="{Binding Architecture}" FontSize="12"
+                               Foreground="{DynamicResource SecondaryTextBrush}" Margin="6,0,0,0"/>
+                </StackPanel>
+
+                <TextBlock Text="用蓝牙遥控器对着电脑说话，说完自动把字打出来。"
+                           FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360"
+                           Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,14,0,0"/>
+            </StackPanel>
+
+            <!-- 设置组：一张卡，两行，行间一条分隔线。macOS 偏好面板就是这个形状。 -->
+            <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}"
+                    BorderThickness="1" CornerRadius="12" Margin="0,26,0,0">
+                <StackPanel>
+
+                    <!-- 第 1 行：日志 -->
+                    <DockPanel LastChildFill="True" Margin="16,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="OpenLogFolderButton" Style="{StaticResource CompactButtonStyle}"
+                                    Command="{Binding OpenLogFolderCommand}" Margin="0,0,6,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <resources:Icon Kind="Folder" Style="{StaticResource StatusIconStyle}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="打开日志" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CopyDiagnosticSummaryButton" Style="{StaticResource CompactButtonStyle}"
+                                    Command="{Binding CopyDiagnosticSummaryCommand}">
+                                <StackPanel Orientation="Horizontal">
+                                    <resources:Icon Kind="Copy" Style="{StaticResource StatusIconStyle}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="复制运行状态" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <DockPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <resources:Icon Kind="Document" DockPanel.Dock="Left" Style="{StaticResource StatusIconStyle}" Margin="0,0,7,0"/>
+                            <CheckBox Content="记录运行日志" IsChecked="{Binding DiagnosticLoggingEnabled, Mode=TwoWay}"
+                                      Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </DockPanel>
+
+                    <Border Height="1" Background="{DynamicResource BorderColorBrush}"/>
+
+                    <!-- 第 2 行：检测 -->
+                    <DockPanel LastChildFill="True" Margin="16,12">
+                        <Button x:Name="OpenNewRemoteProbeButton" DockPanel.Dock="Right"
+                                Style="{StaticResource CompactButtonStyle}"
+                                Command="{Binding OpenNewRemoteProbeCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <resources:Icon Kind="Radar" Style="{StaticResource StatusIconStyle}" Margin="0,0,5,0"/>
+                                <TextBlock Text="开始检测" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <DockPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <resources:Icon Kind="Radar" DockPanel.Dock="Left" Style="{StaticResource StatusIconStyle}" Margin="0,0,7,0"/>
+                            <TextBlock Text="按键没反应？先检测一遍" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 复制结果就地反馈一行，没有内容时整行不占位 -->
+            <TextBlock Text="{Binding DiagnosticCopyStatus}" FontSize="11.5" TextWrapping="Wrap"
+                       HorizontalAlignment="Center" TextAlignment="Center" Margin="0,10,0,0"
+                       Foreground="{Binding DiagnosticCopyStatusColor}"
+                       Visibility="{Binding HasDiagnosticCopyStatus, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+            <!-- 版权与来源：GPL-3.0 要求保留原作者署名，并标明本版为修改版 -->
+            <StackPanel HorizontalAlignment="Center" Margin="0,22,0,0">
+                <TextBlock Text="© 2026 Remote Buddy Contributors"
+                           FontSize="11" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                <TextBlock Text="基于 zfdang/remote-buddy-windows 修改 · GPL-3.0-only"
+                           FontSize="11" HorizontalAlignment="Center" Margin="0,5,0,0"
+                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

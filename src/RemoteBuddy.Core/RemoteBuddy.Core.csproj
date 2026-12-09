@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>RemoteBuddy.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <InternalsVisibleTo Include="RemoteBuddy.Platform.Windows" />
+    <InternalsVisibleTo Include="RemoteBuddy.App" />
+    <InternalsVisibleTo Include="RemoteBuddy.Tests" />
+  </ItemGroup>
+</Project>

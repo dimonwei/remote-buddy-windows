@@ -1,0 +1,678 @@
+<UserControl x:Class="RemoteBuddy.App.Views.Pages.MappingPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:RemoteBuddy.Core.Models;assembly=RemoteBuddy.Core"
+             xmlns:resources="clr-namespace:RemoteBuddy.App.Resources">
+    <UserControl.Resources>
+        <!-- 按键卡片左边那块大图标：46x46 的圆角方块，整块都能点。
+             做成"按钮"而不是装饰图标，是因为用户第一反应会去点它。 -->
+        <Style x:Key="MappingIconTileStyle" TargetType="Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Tile" CornerRadius="12"
+                                Background="{DynamicResource ControlBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
+                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 按法标签（单击 / 双击 / 长按）：胶囊形状的小框，苹果那种做法 ——
+             一对标签并排放在卡片下半部分，按得动，点一下就进这个按法的设置。
+             没设过动作的标签底色透明、文字变灰，一眼能看出「这个还没配」。 -->
+        <Style x:Key="MappingPillStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Pill" CornerRadius="11"
+                                Background="{DynamicResource ControlBackgroundBrush}"
+                                BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- 未设置：不铺底色，只留一圈淡边 -->
+                            <DataTrigger Binding="{Binding IsConfigured}" Value="False">
+                                <Setter TargetName="Pill" Property="Background" Value="Transparent"/>
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 一个按键一张卡：左边大图标，右边键名 + 三个按法标签。
+             原来是图标与键名挤一行、下面三行文字列表；改成卡片式之后
+             扫一眼就知道这个键的三个按法分别是什么，不用逐行读。 -->
+        <DataTemplate x:Key="MappingCardTemplate">
+            <Border CornerRadius="12" Padding="14,12">
+                <!-- 按下遥控器某个键，这里就点亮它：淡底 + 强调色描边。
+                     不用实心强调蓝，卡片里的字是固定的深色，蓝底上会看不清。 -->
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderColorBrush}"/>
+                        <Setter Property="BorderThickness" Value="1"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPressed}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SelectionTintBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 点图标等于点「单击」，和点第一个标签是同一个入口 -->
+                    <Button Grid.Column="0" VerticalAlignment="Center"
+                            Style="{StaticResource MappingIconTileStyle}"
+                            Tag="SingleClick" Click="OnMappingTriggerClick"
+                            AutomationProperties.Name="{Binding ButtonName}"
+                            ToolTip="设置这个键">
+                        <resources:Icon Kind="{Binding Glyph}" Size="21"
+                                       Foreground="{DynamicResource AccentColorBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+
+                    <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ButtonName}" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                   TextTrimming="CharacterEllipsis"/>
+
+                        <UniformGrid Rows="1" Margin="0,9,0,0">
+                            <Button Style="{StaticResource MappingPillStyle}" Margin="0,0,6,0"
+                                    DataContext="{Binding SingleClick}"
+                                    Tag="SingleClick" Click="OnMappingTriggerClick"
+                                    ToolTip="{Binding DisplaySummary}"
+                                    AutomationProperties.Name="{Binding DisplaySummary, StringFormat='单击：{0}'}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="单击" FontSize="10" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBlock Text="{Binding DisplaySummary}" FontSize="11" Margin="4,0,0,0"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsConfigured}" Value="False">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource MappingPillStyle}" Margin="0,0,6,0"
+                                    DataContext="{Binding DoubleClick}"
+                                    Tag="DoubleClick" Click="OnMappingTriggerClick"
+                                    ToolTip="{Binding DisplaySummary}"
+                                    AutomationProperties.Name="{Binding DisplaySummary, StringFormat='双击：{0}'}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="双击" FontSize="10" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBlock Text="{Binding DisplaySummary}" FontSize="11" Margin="4,0,0,0"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsConfigured}" Value="False">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource MappingPillStyle}"
+                                    DataContext="{Binding LongPress}"
+                                    Tag="LongPress" Click="OnMappingTriggerClick"
+                                    ToolTip="{Binding DisplaySummary}"
+                                    AutomationProperties.Name="{Binding DisplaySummary, StringFormat='长按：{0}'}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="长按" FontSize="10" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBlock Text="{Binding DisplaySummary}" FontSize="11" Margin="4,0,0,0"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsConfigured}" Value="False">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- One selectable action tile; shared by the action grid and the common-phrase row. -->
+        <DataTemplate x:Key="ActionOptionTileTemplate">
+            <Button Padding="16,7" HorizontalContentAlignment="Stretch"
+                    IsEnabled="{Binding IsAvailable}"
+                    Click="OnActionOptionClick" Tag="{Binding Action}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="Background" Value="{DynamicResource Palette_25272C}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource Palette_3C4048}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Palette_1B3C5E}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <DockPanel LastChildFill="True">
+                    <Border DockPanel.Dock="Right" Background="{DynamicResource Palette_1D1F23}" CornerRadius="4" Padding="6,2" Margin="6,0,0,0"
+                            Visibility="{Binding HasShortcutBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="{Binding ShortcutBadge}" FontSize="11" Foreground="{DynamicResource Palette_A6ADB9}"/>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <resources:Icon Kind="Check" Size="12" Foreground="{DynamicResource Palette_4DA6FF}" Margin="0,0,6,0" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        <resources:Icon Kind="Circle" Size="11" Foreground="{DynamicResource Palette_7A818D}" Margin="0,0,6,0"
+                                        Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}"/>
+                        <resources:Icon Kind="{Binding Glyph}" Size="13" Margin="0,0,7,0" VerticalAlignment="Center"
+                                        Foreground="{DynamicResource SecondaryTextBrush}"/>
+                        <TextBlock Text="{Binding DisplayName}" FontSize="12.5" Foreground="{DynamicResource PrimaryTextBrush}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </DockPanel>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+    <DockPanel>
+        <!-- Top Header Bar -->
+        <Border DockPanel.Dock="Top" Padding="0,0,0,14" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                    <TextBlock Text="按键映射" Style="{StaticResource PageTitleStyle}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <!-- 只绑一台遥控器，这里直接显示是哪一台，不再提供选择器 -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                Visibility="{Binding HasDevices, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="遥控器" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding SelectedDevice.Name, FallbackValue='未知遥控器'}" MaxWidth="220"
+                                   Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Medium" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Workspace / Empty State Wrapper -->
+        <Grid Margin="0,14,0,0">
+            <!-- Empty State Card -->
+            <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1"
+                    Padding="36" CornerRadius="10" VerticalAlignment="Center"
+                    Visibility="{Binding HasDevices, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}">
+                <StackPanel HorizontalAlignment="Center" MaxWidth="420">
+                    <resources:Icon Kind="Gamepad" Size="40" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                    <TextBlock Text="还没有遥控器" FontSize="15" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                    <TextBlock Text="连上遥控器后，这里就能设置每个键。"
+                               FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,20"/>
+                    <Button Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Center"
+                            Command="{Binding AddDeviceCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <resources:Icon Kind="Add" Style="{StaticResource IconStyle}" Margin="0,0,6,0"/>
+                            <TextBlock Text="连接遥控器" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Scrollable Mapping Workspace -->
+            <ScrollViewer x:Name="PageScrollViewer" Style="{DynamicResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding HasDevices, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Margin="0,0,4,16">
+                    <!-- 按键卡片列表：每个键一张卡。两列是为了给三个按法标签留出宽度 ——
+                         三列时每张卡只剩 ~60px 给标签，长动作名（Ctrl+Enter 这类）必然被截断。 -->
+                    <ItemsControl x:Name="MappingCardsControl" ItemsSource="{Binding CurrentMappings}"
+                                  ItemTemplate="{StaticResource MappingCardTemplate}" Margin="0,0,0,4">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="0,0,10,10"/>
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+
+                    <!-- Inline Action Editor Panel (Opens when clicking a trigger chip) -->
+                    <Border x:Name="ActionEditorCard" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource AccentColorBrush}" BorderThickness="1.5"
+                            CornerRadius="10" Padding="18" Margin="0,0,0,14"
+                            Visibility="{Binding IsEditorOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel>
+                            <!-- Editor Header -->
+                            <DockPanel LastChildFill="True" Margin="0,0,0,12">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="{Binding RestoreEditingActionLabel}" Padding="16,7" Margin="0,0,8,0"
+                                            Visibility="{Binding CanRestoreEditingDefault, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Command="{Binding RestoreDefaultActionCommand}"/>
+                                    <Button Content="清除设置" Padding="16,7" Margin="0,0,8,0"
+                                            Visibility="{Binding CanClearEditingAction, Converter={StaticResource BoolToVisibilityConverter}}"
+                                            Command="{Binding ClearEditingActionCommand}"
+                                            ToolTip="让这个按法什么都不做"/>
+                                    <Button Style="{StaticResource PrimaryButtonStyle}" Content="完成"
+                                            Command="{Binding CloseEditorCommand}"/>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding EditingButtonDisplayName}" FontSize="15" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                    <Border Background="{DynamicResource ControlBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1" CornerRadius="12" Padding="10,3" Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding EditingTriggerDisplayName}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Palette_7BC3FF}"/>
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <!-- Not-set helper -->
+                            <TextBlock Text="这个按法现在什么都不做。挑一个动作就生效。"
+                                       FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,10" TextWrapping="Wrap"
+                                       Visibility="{Binding IsEditingDisabled, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                            <!-- Native Keyboard Lock Notice -->
+                            <Border Background="{DynamicResource Palette_1B2B3F}" BorderBrush="{DynamicResource Palette_2F5987}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"
+                                    Visibility="{Binding IsNativeKeyboardLocked, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="方向键和确定键本来就能用，不用设。"
+                                           FontSize="12.5" Foreground="{DynamicResource Palette_A9D7FF}" TextWrapping="Wrap"/>
+                            </Border>
+
+                            <!-- Direct Passthrough Lock Notice -->
+                            <Border Background="{DynamicResource Palette_1B2B3F}" BorderBrush="{DynamicResource Palette_2F5987}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,8"
+                                    Visibility="{Binding IsDirectPassthroughLockActive, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="{Binding DirectPassthroughActiveNote}"
+                                           FontSize="12.5" Foreground="{DynamicResource Palette_A9D7FF}" TextWrapping="Wrap"/>
+                            </Border>
+
+                            <!-- Long Press Hold-Repeat Option -->
+                            <StackPanel Margin="0,0,0,12"
+                                        Visibility="{Binding ShowLongPressHoldRepeatOption, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Button Command="{Binding SelectHoldRepeatCommand}" HorizontalContentAlignment="Left" Padding="16,7">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                            <Setter Property="Background" Value="{DynamicResource Palette_25272C}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Palette_3E4249}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsHoldRepeatSelected}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Palette_1B3C5E}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <resources:Icon Kind="Refresh" Style="{StaticResource IconStyle}" Margin="0,0,6,0"/>
+                                        <TextBlock Text="持续连发" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,8,0"/>
+                                        <resources:Icon Kind="Check" Style="{StaticResource StatusIconStyle}" Foreground="{DynamicResource Palette_4DA6FF}" Margin="0,0,4,0" Visibility="{Binding IsHoldRepeatSelected, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                        <TextBlock Text="已选中" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Palette_4DA6FF}" VerticalAlignment="Center"
+                                                   Visibility="{Binding IsHoldRepeatSelected, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="按住 0.35 秒后开始重复单击，松开就停。"
+                                           FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" Margin="2,6,0,0" TextWrapping="Wrap"/>
+                                <Border Background="{DynamicResource Palette_3D2E18}" BorderBrush="{DynamicResource Palette_8A5A1A}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,0"
+                                        Visibility="{Binding ShowRepeatNeedsClickWarning, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <resources:Icon Kind="Warning" Style="{StaticResource StatusIconStyle}" Foreground="{DynamicResource Palette_FFB347}" Margin="0,0,6,0"/>
+                                        <TextBlock Text="「单击」还没设动作，连发不会发生。"
+                                                   FontSize="12" Foreground="{DynamicResource Palette_FFB347}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Category Filter & Action Grid -->
+                            <StackPanel Visibility="{Binding ShowCategoryGrid, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <!-- Category Pills -->
+                                <Border Background="{DynamicResource Palette_202226}" BorderBrush="{DynamicResource Palette_34373D}" BorderThickness="1" CornerRadius="10" Padding="6" Margin="0,0,0,12">
+                                    <ItemsControl ItemsSource="{Binding VisibleCategories}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Rows="1"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Content="{Binding Title}" Margin="3,0" Padding="16,7"
+                                                        Click="OnCategoryButtonClick" Tag="{Binding Category}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                            <Setter Property="Background" Value="Transparent"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Palette_3E4249}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource Palette_BBBBBB}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+                                                                    <Setter Property="Foreground" Value="White"/>
+                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Border>
+
+                                <!-- Action Options Grid (every category except common phrases) -->
+                                <ItemsControl ItemsSource="{Binding VisibleActionOptions}" Margin="0,0,0,10"
+                                              ItemTemplate="{StaticResource ActionOptionTileTemplate}"
+                                              Visibility="{Binding ShowGenericActionGrid, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="Margin" Value="0,0,8,8"/>
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="{Binding ActionGridColumns}"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+
+                                <!-- Common phrases: opening the panel and editing it stay together,
+                                     typing a phrase directly is its own group. -->
+                                <Grid Margin="0,0,0,10"
+                                      Visibility="{Binding ShowPhraseActionRow, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Grid Grid.Column="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ContentControl Grid.Column="0" Content="{Binding PhraseOpenOption}"
+                                                        ContentTemplate="{StaticResource ActionOptionTileTemplate}"
+                                                        Visibility="{Binding HasPhraseOpenOption, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                        <Button Grid.Column="1" Margin="6,0,0,0" Padding="16,7" VerticalAlignment="Stretch"
+                                                Command="{Binding OpenCommonPhrasesCommand}"
+                                                ToolTip="打开常用语页面，改常用语和按键分配"
+                                                AutomationProperties.Name="调整常用语">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                    <Setter Property="Background" Value="{DynamicResource Palette_25272C}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Palette_3C4048}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <resources:Icon Kind="Edit" Size="13" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <TextBlock Text="调整常用语" FontSize="12.5" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+
+                                    <Border Grid.Column="1" Width="1" Height="20" Margin="12,0" VerticalAlignment="Center"
+                                            Background="{DynamicResource BorderColorBrush}"/>
+
+                                    <ContentControl Grid.Column="2" Content="{Binding PhraseSnippetOption}"
+                                                    ContentTemplate="{StaticResource ActionOptionTileTemplate}"
+                                                    Visibility="{Binding HasPhraseSnippetOption, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                </Grid>
+
+                                <!-- Direct Passthrough Help Callout -->
+                                <Border Background="{DynamicResource Palette_1B2B3F}" BorderBrush="{DynamicResource Palette_2F5987}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10"
+                                        Visibility="{Binding ShowDirectPassthroughHelp, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock Text="{Binding DirectPassthroughHelpText}"
+                                               FontSize="12.5" Foreground="{DynamicResource Palette_A9D7FF}" TextWrapping="Wrap"/>
+                                </Border>
+
+                                <!-- Inline Editor: Text Snippet -->
+                                <Border Background="{DynamicResource Palette_23252A}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,10"
+                                        Visibility="{Binding ShowTextSnippetEditor, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel>
+                                        <TextBlock Text="要说的话" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6"/>
+                                        <TextBox Text="{Binding SnippetInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Padding="8,6"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Inline Editor: Custom Shortcut -->
+                                <Border Background="{DynamicResource Palette_23252A}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,10"
+                                        Visibility="{Binding ShowCustomShortcutEditor, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel>
+                                        <DockPanel LastChildFill="True" Margin="0,0,0,8">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="挑一个快捷键…" Padding="16,7" Margin="0,0,8,0" Click="OpenShortcutPickerDialog"/>
+                                                <ToggleButton x:Name="RecordShortcutToggle" Padding="10,6" Margin="0,0,8,0"
+                                                              InputMethod.IsInputMethodEnabled="False"
+                                                              Checked="OnRecordShortcutChecked"
+                                                              PreviewKeyDown="RecordShortcut" PreviewKeyUp="RecordShortcutKeyUp"
+                                                              LostKeyboardFocus="StopRecordingShortcut">
+                                                    <ToggleButton.Style>
+                                                        <Style TargetType="ToggleButton">
+                                                            <Setter Property="Content" Value="我自己按"/>
+                                                            <Setter Property="Background" Value="{DynamicResource Palette_3E3E42}"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource Palette_FFFFFF}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Palette_555555}"/>
+                                                            <Setter Property="BorderThickness" Value="1"/>
+                                                            <Style.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter Property="Content" Value="现在请按下快捷键…"/>
+                                                                    <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+                                                                    <Setter Property="Foreground" Value="White"/>
+                                                                </Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ToggleButton.Style>
+                                                </ToggleButton>
+                                                <Button Content="清除" Padding="16,7"
+                                                        IsEnabled="{Binding HasCustomShortcutValue}"
+                                                        Command="{Binding ClearCustomShortcutCommand}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding CustomShortcutDisplay}" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBox Text="{Binding CustomShortcutInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 Padding="8,5" ToolTip="也可以直接打字，比如 Ctrl+C、Win+Tab"/>
+                                        <TextBlock Text="按一下切到备用语音键，再按一下切回来。"
+                                                   Visibility="{Binding ShowTemporaryVoiceShortcutHelp, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="这个快捷键和原来的语音键撞上了，换一个。"
+                                                   Visibility="{Binding TemporaryVoiceShortcutMatchesDefault, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                   Foreground="{DynamicResource Palette_FFD480}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding ShortcutValidationError}" Foreground="{DynamicResource Palette_FF6666}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                                   Visibility="{Binding HasShortcutError, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Inline Editor: Open URL / URL Scheme -->
+                                <Border Background="{DynamicResource Palette_23252A}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,10"
+                                        Visibility="{Binding ShowOpenUrlEditor, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel>
+                                        <TextBlock Text="要打开的网址" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6"/>
+                                        <TextBox Text="{Binding UrlInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                 Padding="8,6" Margin="0,0,0,6"
+                                                 ToolTip="比如 https://example.com 或者 ms-settings:bluetooth"/>
+                                        <TextBlock Text="要以 https:// 开头，或 ms-settings: 这类系统地址。"
+                                                   FontSize="12" Foreground="{DynamicResource Palette_FF6666}" Margin="0,0,0,8" TextWrapping="Wrap"
+                                                   Visibility="{Binding ShowInvalidUrlHint, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                        <TextBlock Text="{Binding UrlTestFeedback}" FontSize="12" Foreground="{DynamicResource Palette_FFB347}" Margin="0,0,0,8" TextWrapping="Wrap"
+                                                   Visibility="{Binding HasUrlTestFeedback, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                        <DockPanel LastChildFill="False">
+                                            <Button DockPanel.Dock="Left" Content="填个系统设置的例子" Padding="16,7"
+                                                    Command="{Binding ApplySettingsUrlTemplateCommand}"/>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="清除" Padding="16,7" Margin="0,0,8,0"
+                                                        IsEnabled="{Binding HasUrlInput}"
+                                                        Command="{Binding ClearUrlCommand}"/>
+                                                <Button Style="{StaticResource PrimaryButtonStyle}" Content="测试打开"
+                                                        IsEnabled="{Binding IsUrlValid}"
+                                                        Command="{Binding TestOpenUrlCommand}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Inline Editor: Custom Application -->
+                                <Border Background="{DynamicResource Palette_23252A}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,10"
+                                        Visibility="{Binding ShowCustomApplicationEditor, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <StackPanel>
+                                        <TextBlock Text="要打开的程序" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8"/>
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <ItemsControl ItemsSource="{Binding CustomApplications}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                                                            <Button Content="{Binding DisplayName}" Padding="16,7" Click="OnSelectCustomAppClick" Tag="{Binding Id}"
+                                                                    ToolTip="{Binding ExecutablePath}">
+                                                                <Button.Style>
+                                                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                        <Setter Property="Background" Value="{DynamicResource Palette_2A2D33}"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                <Setter Property="Background" Value="{DynamicResource Palette_1B3C5E}"/>
+                                                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Button.Style>
+                                                            </Button>
+                                                            <Button Padding="6,6" Margin="2,0,0,0" Click="OnDeleteCustomAppClick" Tag="{Binding Id}"
+                                                                    ToolTip="移除此应用配置">
+                                                                <resources:Icon Kind="Close" Size="12"/>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                                <ComboBox ItemsSource="{Binding AvailableApplications}"
+                                                          SelectedItem="{Binding SelectedCustomApplicationCandidate, Mode=TwoWay}"
+                                                          DisplayMemberPath="DisplayName" MinWidth="180" MaxWidth="240"
+                                                          Margin="0,0,8,0"
+                                                          ToolTip="{Binding SelectedCustomApplicationCandidate.ExecutablePath}"
+                                                          AutomationProperties.Name="选择目标应用程序"/>
+                                                <Button Content="添加" Command="{Binding AddSelectedCustomApplicationCommand}"
+                                                        Padding="10,6" Margin="0,0,8,0"/>
+                                                <Button Content="浏览…" Padding="16,7" Click="ChooseCustomApplication"
+                                                        ToolTip="列表里找不到，就自己选一个程序"/>
+                                            </StackPanel>
+                                        </WrapPanel>
+
+                                        <StackPanel Visibility="{Binding HasSelectedCustomApplication, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Border Height="1" Background="{DynamicResource BorderColorBrush}" Margin="0,4,0,10"/>
+                                            <TextBlock Text="打开后光标放哪" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                <RadioButton Content="只把窗口切到前面" GroupName="CustomAppFocus"
+                                                             IsChecked="{Binding IsCustomAppNoneStrategy, Mode=OneWay}"
+                                                             Click="OnSelectCustomAppStrategyNone"
+                                                             Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,18,0"/>
+                                                <RadioButton Content="切过去后再按一个快捷键" GroupName="CustomAppFocus"
+                                                             IsChecked="{Binding IsCustomAppShortcutStrategy, Mode=OneWay}"
+                                                             Click="OnSelectCustomAppStrategyShortcut"
+                                                             Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                            </StackPanel>
+
+                                            <DockPanel LastChildFill="True" Margin="0,0,0,8"
+                                                       Visibility="{Binding IsCustomAppShortcutStrategy, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                <Button DockPanel.Dock="Right" Content="清除" Padding="16,7" Margin="8,0,0,0"
+                                                        IsEnabled="{Binding HasCustomAppFocusShortcut}"
+                                                        Command="{Binding ClearCustomAppFocusShortcutCommand}"/>
+                                                <TextBox Text="{Binding CustomAppFocusShortcutInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Padding="8,5" ToolTip="比如 Ctrl+L、Ctrl+K"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding CustomAppShortcutError}" Foreground="{DynamicResource Palette_FF6666}" FontSize="12" Margin="0,0,0,6"
+                                                       Visibility="{Binding HasCustomAppShortcutError, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                                            <DockPanel LastChildFill="False">
+                                                <Button Style="{StaticResource PrimaryButtonStyle}" DockPanel.Dock="Right" Content="测试打开"
+                                                        Command="{Binding TestCustomApplicationCommand}"/>
+                                            </DockPanel>
+                                        </StackPanel>
+
+                                        <TextBlock Text="列表里没有就点「浏览…」。" FontSize="12" Foreground="{DynamicResource Palette_FFB347}"
+                                                   Visibility="{Binding HasSelectedCustomApplication, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Bottom Trigger Timing Hint -->
+                            <TextBlock Text="{Binding TriggerTimingHint}" FontSize="12" TextWrapping="Wrap"
+                                       Visibility="{Binding HasTriggerTimingHint, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsTriggerTimingWarning}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Palette_FFB347}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Reset All Defaults Card -->
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12"
+                            Visibility="{Binding IsApplicationMapping, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}">
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right" Content="↺ 全部恢复默认" Padding="16,7" VerticalAlignment="Center"
+                                    Background="{DynamicResource Palette_382326}" BorderBrush="{DynamicResource Palette_D07578}" Foreground="{DynamicResource Palette_FFD0D0}"
+                                    Click="ConfirmResetAllMappings"/>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="全部恢复默认" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                <TextBlock Text="所有按键恢复成刚装好时的样子。"
+                                           FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</UserControl>

@@ -1,0 +1,305 @@
+<UserControl x:Class="RemoteBuddy.App.Views.Pages.GeneralPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:RemoteBuddy.Core.Models;assembly=RemoteBuddy.Core"
+             xmlns:resources="clr-namespace:RemoteBuddy.App.Resources">
+    <UserControl.Resources>
+        <!-- 状态卡：整张卡可点，点哪儿都跳转到对应页面。
+             以前这三张卡里有编号徽章、大段说明、底部按钮，三张卡内容长度还不一样，
+             整页第一屏就被它们占满了。现在压成单行：图标 + 名称 + 一行状态。 -->
+        <Style x:Key="StatusCardStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderColorBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Card" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="StatusGlyphStyle" TargetType="resources:Icon">
+            <Setter Property="Size" Value="15"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+        </Style>
+
+        <!-- 设置卡、分组标题、缩进标签、说明小字都在 Theme.xaml 里，别的设置页直接用。 -->
+    </UserControl.Resources>
+
+    <ScrollViewer Style="{DynamicResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,0,24">
+            <!-- Header -->
+            <StackPanel Margin="0,0,0,18">
+                <TextBlock Text="通用" Style="{StaticResource PageTitleStyle}"/>
+                <TextBlock Text="设备状态与偏好设置" Style="{StaticResource PageSubtitleStyle}"/>
+            </StackPanel>
+
+            <!-- 状态总览：三张小卡，点卡片进对应页面 -->
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0" Style="{StaticResource StatusCardStyle}" Command="{Binding GoToPermissionsCommand}"
+                        AutomationProperties.Name="权限与驱动，查看详情">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <resources:Icon Kind="Shield" Grid.Column="0" Style="{StaticResource StatusGlyphStyle}"/>
+                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="权限与驱动" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <TextBlock Text="{Binding PermissionsSummary}" FontSize="11.5" Margin="0,2,0,0"
+                                       Foreground="{Binding PermissionsStatusBrush, Converter={StaticResource ThemeBrushConverter}}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <resources:Icon Grid.Column="2" Kind="ArrowRight" Size="13" VerticalAlignment="Center"
+                                  Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    </Grid>
+                </Button>
+
+                <Button Grid.Column="2" Style="{StaticResource StatusCardStyle}" Command="{Binding GoToDevicesCommand}"
+                        AutomationProperties.Name="遥控器连接，管理遥控器">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <resources:Icon Kind="Device" Grid.Column="0" Style="{StaticResource StatusGlyphStyle}"/>
+                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="遥控器连接" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <TextBlock Text="{Binding RemoteSummary}" FontSize="11.5" Margin="0,2,0,0"
+                                       Foreground="{Binding RemoteStatusBrush, Converter={StaticResource ThemeBrushConverter}}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <resources:Icon Grid.Column="2" Kind="ArrowRight" Size="13" VerticalAlignment="Center"
+                                  Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    </Grid>
+                </Button>
+
+                <!-- 语音识别没有独立页面，点它不跳转，只展示状态 -->
+                <Border Grid.Column="4" Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1"
+                        CornerRadius="10" Padding="14,11">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <resources:Icon Kind="Microphone" Grid.Column="0" Style="{StaticResource StatusGlyphStyle}"/>
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="语音识别" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <TextBlock Text="{Binding VoiceInputSummary}" FontSize="11.5" Margin="0,2,0,0"
+                                       Foreground="{Binding VoiceInputStatusBrush, Converter={StaticResource ThemeBrushConverter}}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- 偏好设置：一个主题一张卡，扫一眼就知道哪块在管什么 -->
+            <TextBlock Text="偏好设置" Style="{StaticResource SectionTitleStyle}" Margin="0,18,0,10"/>
+
+            <!-- 启动 -->
+            <Border Style="{StaticResource SettingCardStyle}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
+                        <Border Style="{StaticResource GroupAccentBarStyle}"/>
+                        <TextBlock Text="启动" Style="{StaticResource SettingGroupTitleStyle}"/>
+                    </StackPanel>
+
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                  IsChecked="{Binding LaunchAtStartup, Mode=TwoWay}"
+                                  AutomationProperties.Name="开机自动启动"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=StartupLabel}"/>
+                        <TextBlock x:Name="StartupLabel" Text="开机自动启动" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+
+                    <TextBlock Text="登录后自动运行，不弹 UAC。" Style="{StaticResource HintTextStyle}"
+                               Margin="0,5,0,0"/>
+                    <TextBlock Text="{Binding StartupHint}" Style="{StaticResource HintTextStyle}"
+                               Margin="0,3,0,0"
+                               Visibility="{Binding StartupHint, Converter={StaticResource StringToVisibilityConverter}}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 语音输入 -->
+            <Border Style="{StaticResource SettingCardStyle}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
+                        <Border Style="{StaticResource GroupAccentBarStyle}"/>
+                        <TextBlock Text="语音输入" Style="{StaticResource SettingGroupTitleStyle}"/>
+                    </StackPanel>
+
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                  IsChecked="{Binding SendEnterAfterInsert, Mode=TwoWay}"
+                                  AutomationProperties.Name="识别后自动发送回车"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=VoiceEnterLabel}"/>
+                        <TextBlock x:Name="VoiceEnterLabel" Text="识别后自动发送回车" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+
+                    <DockPanel Margin="0,11,0,0">
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                  IsChecked="{Binding ContinuousVoiceSegmentation, Mode=TwoWay}"
+                                  AutomationProperties.Name="停顿就自动上屏"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=VoiceSegmentLabel}"/>
+                        <TextBlock x:Name="VoiceSegmentLabel" Text="停顿就自动上屏" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+
+                    <DockPanel Margin="0,11,0,0">
+                        <ListBox DockPanel.Dock="Right" Style="{StaticResource SegmentedListBoxStyle}"
+                                 VerticalAlignment="Center"
+                                 AutomationProperties.Name="语音自动停止时长"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=VoiceDurationLabel}"
+                                 ItemsSource="{Binding VoiceAutoStopOptions}"
+                                 SelectedItem="{Binding VoiceAutoStopMinutes, Mode=TwoWay}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StringFormat={}{0} 分钟}" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="VoiceDurationLabel" Text="单次语音最长时长" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 语音热词 -->
+            <Border Style="{StaticResource SettingCardStyle}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
+                        <Border Style="{StaticResource GroupAccentBarStyle}"/>
+                        <TextBlock Text="语音热词" Style="{StaticResource SettingGroupTitleStyle}"/>
+                        <TextBlock Text="{Binding HotwordSummary}" FontSize="12" Margin="10,0,0,0"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                    </StackPanel>
+
+                    <DockPanel LastChildFill="False">
+                        <Button DockPanel.Dock="Left" Content="编辑热词" Padding="16,7"
+                                Command="{Binding EditHotwordsCommand}"
+                                AutomationProperties.Name="编辑热词清单"
+                                ToolTip="{Binding HotwordFilePath}"/>
+                        <Button DockPanel.Dock="Left" Content="重新加载" Padding="16,7" Margin="8,0,0,0"
+                                Command="{Binding ReloadHotwordsCommand}"
+                                AutomationProperties.Name="重新加载热词"
+                                ToolTip="改完文件点这里，不用重启">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Style.Triggers>
+                                        <!-- 重建引擎约三秒：这期间按钮改成「重建中…」，比只变灰更明确 -->
+                                        <DataTrigger Binding="{Binding IsReloadingHotwords}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False"/>
+                                            <Setter Property="Content" Value="重建中…"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </DockPanel>
+
+                    <TextBlock Text="每行一个词，建议 50 个以内。" Style="{StaticResource HintTextStyle}"
+                               Margin="0,9,0,0"/>
+                    <TextBlock Text="{Binding HotwordHint}" Style="{StaticResource HintTextStyle}"
+                               Margin="0,3,0,0"
+                               Visibility="{Binding HotwordHint, Converter={StaticResource StringToVisibilityConverter}}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 按键提示 -->
+            <Border Style="{StaticResource SettingCardStyle}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
+                        <Border Style="{StaticResource GroupAccentBarStyle}"/>
+                        <TextBlock Text="按键提示" Style="{StaticResource SettingGroupTitleStyle}"/>
+                    </StackPanel>
+
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                  IsChecked="{Binding ShowActionFeedback, Mode=TwoWay}"
+                                  AutomationProperties.Name="按键后弹出提示"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=FeedbackLabel}"/>
+                        <TextBlock x:Name="FeedbackLabel" Text="按键后弹出提示" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+
+                    <DockPanel Margin="0,11,0,0" IsEnabled="{Binding ShowActionFeedback}">
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                  IsChecked="{Binding ShowSuccessActionFeedback, Mode=TwoWay}"
+                                  AutomationProperties.Name="成功的也提示"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=SuccessFeedbackLabel}"/>
+                        <TextBlock x:Name="SuccessFeedbackLabel" Text="成功的也提示" Style="{StaticResource SubSettingLabelStyle}"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 窗口与外观 -->
+            <Border Style="{StaticResource SettingCardStyle}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
+                        <Border Style="{StaticResource GroupAccentBarStyle}"/>
+                        <TextBlock Text="窗口与外观" Style="{StaticResource SettingGroupTitleStyle}"/>
+                    </StackPanel>
+
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                  IsChecked="{Binding MinimizeToTrayOnClose, Mode=TwoWay}"
+                                  AutomationProperties.Name="关闭窗口时缩到托盘"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=TrayLabel}"/>
+                        <TextBlock x:Name="TrayLabel" Text="关闭窗口时缩到托盘，不退出" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+
+                    <DockPanel Margin="0,11,0,0">
+                        <ComboBox DockPanel.Dock="Right" Width="120" VerticalAlignment="Center"
+                                  AutomationProperties.Name="颜色模式"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=ColorModeLabel}"
+                                  SelectedValuePath="Tag" SelectedValue="{Binding ColorMode, Mode=TwoWay}">
+                            <ComboBoxItem Content="跟随系统" Tag="{x:Static models:ColorMode.System}"/>
+                            <ComboBoxItem Content="日间" Tag="{x:Static models:ColorMode.Light}"/>
+                            <ComboBoxItem Content="夜间" Tag="{x:Static models:ColorMode.Dark}"/>
+                        </ComboBox>
+                        <TextBlock x:Name="ColorModeLabel" Text="颜色模式" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+
+                    <DockPanel Margin="0,11,0,0">
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBoxStyle}"
+                                  IsChecked="{Binding VerboseProtocolLogging, Mode=TwoWay}"
+                                  AutomationProperties.Name="详细日志"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=VerboseLogLabel}"/>
+                        <TextBlock x:Name="VerboseLogLabel" Text="详细日志" Style="{StaticResource SettingLabelStyle}"/>
+                    </DockPanel>
+                    <TextBlock Text="记录蓝牙协议细节，排障时再开。" Style="{StaticResource HintTextStyle}" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 向导入口：不再占一张横幅卡片，收成一行文字链接 -->
+            <Button Style="{StaticResource HeaderLinkButtonStyle}" HorizontalAlignment="Left" Margin="2,14,0,0"
+                    Content="重新运行设置向导" Command="{Binding RerunWizardCommand}"
+                    AutomationProperties.Name="重新运行设置向导"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

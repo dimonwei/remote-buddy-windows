@@ -1,0 +1,308 @@
+<!--
+  全局资源字典。
+
+  从 App.xaml 里抽出来的原因：界面测试不能创建 Application 实例（那会把
+  Application.Current 绑到某条测试线程上，之后别的测试在另一条线程里解析
+  DynamicResource 就会撞线程亲和校验），所以测试需要一份能直接塞给窗口的
+  完整资源。抽成独立字典后，程序与测试共用同一份定义，不会出现两套资源。
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:converters="clr-namespace:RemoteBuddy.App.Converters"
+                    xmlns:resources="clr-namespace:RemoteBuddy.App.Resources">
+
+<resources:ThemeBrushConverter x:Key="ThemeBrushConverter"/>
+
+<!-- 提示用的灯泡：直接给矢量轮廓，不走图标字体。
+     原因很实在 —— Windows 的两套图标字体里都没有「灯泡」这个码位
+     （U+E7E4 在 Segoe Fluent Icons 和 Segoe MDL2 Assets 中都不存在，
+      scripts/check_icon_glyphs.py 可以复核），用字体只会得到空白方框。 -->
+<Geometry x:Key="HintBulbGeometry">
+    M 8,0.8 C 4.7,0.8 2.2,3.3 2.2,6.4 C 2.2,8.4 3.3,9.9 4.4,11
+    C 4.9,11.5 5.2,12.1 5.2,12.6 L 10.8,12.6 C 10.8,12.1 11.1,11.5 11.6,11
+    C 12.7,9.9 13.8,8.4 13.8,6.4 C 13.8,3.3 11.3,0.8 8,0.8 Z
+    M 5.6,13.8 L 10.4,13.8 C 10.4,14.9 9.5,15.8 8.4,15.8 L 7.6,15.8
+    C 6.5,15.8 5.6,14.9 5.6,13.8 Z
+</Geometry>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- 设计规范：字体、字号阶梯、官方图标。                          -->
+<!-- 全应用统一，页面里不要再写裸 FontSize / FontFamily。          -->
+<!-- 字体族名与字号阶梯的权威定义在 Resources/DesignTokens.cs，这里是它在 XAML 侧的落地。 -->
+<!-- ══════════════════════════════════════════════════════════ -->
+
+<!-- 全局默认字体：阿里普惠体 3.0。子控件自动继承，无需逐处设置。
+ 备选字体是给没装这套字体的机器兜底，不会改变已装机器的效果。 -->
+<Style TargetType="Window">
+<Setter Property="FontFamily" Value="Alibaba PuHuiTi 3.0, Microsoft YaHei UI, Microsoft YaHei, Segoe UI"/>
+<Setter Property="FontSize" Value="13"/>
+<Setter Property="FontWeight" Value="Regular"/>
+<Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+<Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
+<!-- 布局取整到整像素：边距、控件尺寸不再出现 39.6 这种半像素，
+     文字和细边框就不会一半清晰一半发虚。注意它只作用于**布局**，
+     圆角曲线的抗锯齿不受影响（所以才敢关掉控件上的 SnapsToDevicePixels）。 -->
+<Setter Property="UseLayoutRounding" Value="True"/>
+</Style>
+<Style TargetType="UserControl">
+<Setter Property="FontFamily" Value="Alibaba PuHuiTi 3.0, Microsoft YaHei UI, Microsoft YaHei, Segoe UI"/>
+<Setter Property="FontSize" Value="13"/>
+<Setter Property="FontWeight" Value="Regular"/>
+</Style>
+
+<!-- 字号阶梯：页面标题 / 区块标题 / 正文 / 说明 / 徽标
+ 字重分配遵循「越大越重、越小越轻」的原则，同层级不混用两种字重。
+ 15px 区块标题用 Medium 而非 SemiBold —— SemiBold 在这个字号下
+ 会与 20px 页面标题拉不开层级，视觉上显得糊成一片。 -->
+<Style x:Key="PageTitleStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="20"/>
+<Setter Property="FontWeight" Value="SemiBold"/>
+<Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+</Style>
+<Style x:Key="PageSubtitleStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="12"/>
+<Setter Property="FontWeight" Value="Regular"/>
+<Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+<Setter Property="Margin" Value="0,4,0,0"/>
+</Style>
+<Style x:Key="SectionTitleStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="15"/>
+<Setter Property="FontWeight" Value="Medium"/>
+<Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+</Style>
+<Style x:Key="BodyTextStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="13"/>
+<Setter Property="FontWeight" Value="Regular"/>
+<Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+<Setter Property="TextWrapping" Value="Wrap"/>
+</Style>
+<Style x:Key="CaptionTextStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="12"/>
+<Setter Property="FontWeight" Value="Regular"/>
+<Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+<Setter Property="TextWrapping" Value="Wrap"/>
+</Style>
+<Style x:Key="BadgeTextStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="11"/>
+<Setter Property="FontWeight" Value="Medium"/>
+</Style>
+<Style x:Key="MonoTextStyle" TargetType="TextBlock">
+<Setter Property="FontFamily" Value="Consolas, Alibaba PuHuiTi 3.0"/>
+<Setter Property="FontSize" Value="12"/>
+<Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+</Style>
+
+<!-- 图标：全部是矢量路径（Resources/IconGeometry.cs），不再用图标字体。
+ 字体图标在非 100% 缩放下会被位图放大、笔画发毛，缺码位时还是空白方框。
+ Icon 控件按 24×24 网格画描边，任何尺寸都干净。-->
+<Style x:Key="IconStyle" TargetType="resources:Icon">
+<Setter Property="Size" Value="14"/>
+<Setter Property="VerticalAlignment" Value="Center"/>
+</Style>
+<Style x:Key="NavIconStyle" TargetType="resources:Icon" BasedOn="{StaticResource IconStyle}">
+<!-- 图标比文字大一号：macOS 侧栏的符号就是略微压过正文的视觉分量 -->
+<Setter Property="Size" Value="16"/>
+<Setter Property="HorizontalAlignment" Value="Center"/>
+<Setter Property="VerticalAlignment" Value="Center"/>
+</Style>
+<Style x:Key="StatusIconStyle" TargetType="resources:Icon" BasedOn="{StaticResource IconStyle}">
+<Setter Property="Size" Value="12"/>
+</Style>
+
+<!-- ── 侧栏导航项 ──
+ macOS 的做法：没选中的行就是透明底，只有选中的那一行铺系统蓝、字变白。
+ 以前这里给未选中项也刷了一块 #3E3E42 的实心灰，视觉上变成一排灰块，
+ 既挤又不像苹果。现在背景/文字都走转换器，未选中透明、选中系统蓝 + 白字。
+
+ 对齐仍然靠 NavItemGridStyle 的固定 24px 图标列 —— 不靠加空格凑。 -->
+<Style x:Key="NavItemStyle" TargetType="Button">
+<Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+<!-- 行高 34 + 上下各 3 的行间距：macOS 侧栏行距就是这么松，
+     之前 32 高、只留 1px 缝，五行摞在一起看着堵。 -->
+<Setter Property="Margin" Value="0,3"/>
+<Setter Property="Padding" Value="12,0"/>
+<Setter Property="Height" Value="34"/>
+<Setter Property="BorderThickness" Value="0"/>
+<Setter Property="Cursor" Value="Hand"/>
+<Setter Property="Template">
+    <Setter.Value>
+        <ControlTemplate TargetType="Button">
+            <Grid>
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"/>
+                <Border x:Name="Hover" Background="{DynamicResource ButtonHoverBrush}" CornerRadius="6" Opacity="0"/>
+                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                  Margin="{TemplateBinding Padding}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <!-- 悬停只叠一层淡色，不覆盖底色：选中项悬停时蓝色还在，只是稍暗 -->
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Hover" Property="Opacity" Value="0.35"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </Setter.Value>
+</Setter>
+</Style>
+
+<!-- 导航项内部网格：图标列 24px 固定 + 文字列自适应
+ ⚠️ 列定义必须写在每个 Grid 元素上，不能放在这里的 Setter 里 ——
+ ColumnDefinitions 是只读集合属性，Setter 设不了它。
+ 编译期不校验，运行时一加载 App.xaml 就抛 XamlParseException，
+ 表现是「程序一启动就闪退」而没有任何编译错误。 -->
+<Style x:Key="NavItemGridStyle" TargetType="Grid">
+<Setter Property="VerticalAlignment" Value="Center"/>
+</Style>
+
+<Style x:Key="NavLabelStyle" TargetType="TextBlock">
+<Setter Property="Grid.Column" Value="2"/>
+<Setter Property="VerticalAlignment" Value="Center"/>
+<Setter Property="FontSize" Value="13"/>
+<Setter Property="FontWeight" Value="Regular"/>
+<Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+</Style>
+<!-- 注意：这两个文字样式都故意不设 Foreground，
+ 让颜色从按钮继承下来 —— 选中/未选中靠按钮上的转换器一处控制。 -->
+<!-- 导航图标要落在第 0 列 -->
+<Style x:Key="NavIconColumnStyle" TargetType="resources:Icon" BasedOn="{StaticResource NavIconStyle}">
+<Setter Property="Grid.Column" Value="0"/>
+</Style>
+
+<!-- Value Converters -->
+<converters:BoolToBrushConverter x:Key="BoolToBrushConverter"/>
+<converters:BoolToConfiguredBrushConverter x:Key="BoolToConfiguredBrushConverter"/>
+<converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter"/>
+<converters:BoolToScanTextConverter x:Key="BoolToScanTextConverter"/>
+<converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+<converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter"/>
+<converters:EqualValueToVisibilityConverter x:Key="EqualValueToVisibilityConverter"/>
+<converters:EqualValueToBoolConverter x:Key="EqualValueToBoolConverter"/>
+<converters:EqualValueToBrushConverter x:Key="EqualValueToBrushConverter"/>
+<!-- 侧栏专用：未选中透明底，选中铺系统蓝；文字未选中跟随正文色（浅色主题下自动变深），选中纯白。
+ 都走主题资源键，不写死十六进制 —— 写死的话切到浅色主题就白字压白底了。 -->
+<converters:EqualValueToBrushConverter x:Key="NavBackgroundBrush" ActiveResource="NavActiveBackgroundBrush" InactiveResource="NavTransparentBrush"/>
+<converters:EqualValueToBrushConverter x:Key="NavTextBrush" ActiveResource="NavActiveTextBrush" InactiveResource="PrimaryTextBrush"/>
+<converters:GainToDbTextConverter x:Key="GainToDbTextConverter"/>
+<converters:BatteryLevelDisplayConverter x:Key="BatteryLevelDisplayConverter"/>
+<converters:EnumToDisplayNameConverter x:Key="EnumToDisplayNameConverter"/>
+<converters:BoolToConnectionTextConverter x:Key="BoolToConnectionTextConverter"/>
+
+<!-- Page scroll bars occupy their own grid column beside the content. -->
+<Style x:Key="PageScrollViewerStyle" TargetType="ScrollViewer">
+<Setter Property="Template">
+    <Setter.Value>
+        <ControlTemplate TargetType="ScrollViewer">
+            <Grid Background="{TemplateBinding Background}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                        Margin="{TemplateBinding Padding}"
+                                        CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Margin="6,0,0,0"
+                           Orientation="Vertical"
+                           Maximum="{TemplateBinding ScrollableHeight}"
+                           ViewportSize="{TemplateBinding ViewportHeight}"
+                           Value="{TemplateBinding VerticalOffset}"
+                           Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                <ScrollBar x:Name="PART_HorizontalScrollBar" Grid.Row="1"
+                           Orientation="Horizontal"
+                           Maximum="{TemplateBinding ScrollableWidth}"
+                           ViewportSize="{TemplateBinding ViewportWidth}"
+                           Value="{TemplateBinding HorizontalOffset}"
+                           Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"/>
+            </Grid>
+        </ControlTemplate>
+    </Setter.Value>
+</Setter>
+</Style>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- 组件规范：按钮 / 卡片 / 输入框。                              -->
+<!-- 全应用只有这几种尺寸，页面里不要再写裸 Padding / CornerRadius。 -->
+<!-- 数值权威定义在 Resources/DesignTokens.cs。                        -->
+<!-- ══════════════════════════════════════════════════════════ -->
+
+<!-- ── 设置项：卡片 / 分组标题 / 标签 / 说明 ──
+ 通用页与后续设置类页面共用这一套。卡片边界就是分组边界，比一条淡灰细线容易分辨。 -->
+<Style x:Key="SettingCardStyle" TargetType="Border">
+<Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+<Setter Property="BorderBrush" Value="{DynamicResource BorderColorBrush}"/>
+<Setter Property="BorderThickness" Value="1"/>
+<Setter Property="CornerRadius" Value="10"/>
+<Setter Property="Padding" Value="18,15"/>
+<Setter Property="Margin" Value="0,0,0,10"/>
+</Style>
+
+<!-- 分组标题左侧那根强调色竖条，用来一眼定位分区起点 -->
+<Style x:Key="GroupAccentBarStyle" TargetType="Border">
+<Setter Property="Width" Value="3"/>
+<Setter Property="Height" Value="12"/>
+<Setter Property="CornerRadius" Value="1.5"/>
+<Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+<Setter Property="VerticalAlignment" Value="Center"/>
+<Setter Property="Margin" Value="0,0,8,0"/>
+</Style>
+
+<Style x:Key="SettingGroupTitleStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="13"/>
+<Setter Property="FontWeight" Value="SemiBold"/>
+<Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+<Setter Property="VerticalAlignment" Value="Center"/>
+</Style>
+
+<Style x:Key="SettingLabelStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="13"/>
+<Setter Property="VerticalAlignment" Value="Center"/>
+<Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+</Style>
+
+<!-- 属于分组的第二条及以后设置项：左侧缩进一点，表明归属上一行 -->
+<Style x:Key="SubSettingLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource SettingLabelStyle}">
+<Setter Property="Margin" Value="16,0,0,0"/>
+</Style>
+
+<!-- 说明小字：比正文轻一号、次色、自动换行。别再借用缩进的标签样式去改前景色。 -->
+<Style x:Key="HintTextStyle" TargetType="TextBlock">
+<Setter Property="FontSize" Value="12"/>
+<Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+<Setter Property="TextWrapping" Value="Wrap"/>
+</Style>
+
+<!-- ── 控件外观全部搬到 Resources/MacControls.xaml ──
+ 按钮、复选框、开关、单选框、下拉框、输入框、滑块、滚动条、进度条、
+ 列表项、提示气泡都在那个字典里重写了模板（WPF 默认模板是 Windows 原生外观）。
+ 这里不要重复定义隐式样式 —— 本地字典优先于合并字典，重复定义会把新外观盖掉。 -->
+
+<!-- Header External Link Style -->
+<Style x:Key="HeaderLinkButtonStyle" TargetType="Button">
+<Setter Property="Background" Value="Transparent"/>
+<Setter Property="BorderThickness" Value="0"/>
+<Setter Property="Padding" Value="4,2"/>
+<Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+<Setter Property="FontSize" Value="13"/>
+<Setter Property="Cursor" Value="Hand"/>
+<Setter Property="Template">
+    <Setter.Value>
+        <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                <TextBlock x:Name="LinkText"
+                           Text="{TemplateBinding Content}"
+                           Foreground="{TemplateBinding Foreground}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}"/>
+                    <Setter TargetName="LinkText" Property="TextDecorations" Value="Underline"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </Setter.Value>
+</Setter>
+</Style>
+</ResourceDictionary>

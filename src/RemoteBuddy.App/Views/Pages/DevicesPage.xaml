@@ -1,0 +1,204 @@
+<UserControl x:Class="RemoteBuddy.App.Views.Pages.DevicesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:RemoteBuddy.App.Converters"
+             xmlns:resources="clr-namespace:RemoteBuddy.App.Resources">
+    <DockPanel>
+        <!-- 页头：只放标题和连接按钮，不放说明文字 -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="设备连接" Style="{StaticResource PageTitleStyle}"
+                       VerticalAlignment="Center"/>
+            <Button Style="{StaticResource PrimaryButtonStyle}" Grid.Column="1"
+                    VerticalAlignment="Center" Command="{Binding AddDeviceCommand}">
+                <StackPanel Orientation="Horizontal">
+                    <resources:Icon Kind="Add" Style="{StaticResource IconStyle}" Margin="0,0,6,0"/>
+                    <TextBlock Text="连接遥控器" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- 连接异常提示条 -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Palette_3D2E18}" BorderBrush="{DynamicResource Palette_8A5A1A}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12"
+                Visibility="{Binding HasConnectionFeedback, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding ConnectionFeedbackMessage}" Foreground="{DynamicResource Palette_FFD480}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0"/>
+                <Button Grid.Column="1" Padding="8,4" Background="Transparent" BorderBrush="{DynamicResource Palette_8A5A1A}" Foreground="{DynamicResource Palette_FFD480}" VerticalAlignment="Center"
+                        Command="{Binding DismissConnectionFeedbackCommand}">
+                    <resources:Icon Kind="Close" Size="12"/>
+                </Button>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Style="{DynamicResource PageScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <!-- 没连过遥控器时的空态 -->
+                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}" BorderThickness="1" Padding="24" CornerRadius="10"
+                        Visibility="{Binding HasDevices, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}">
+                    <StackPanel HorizontalAlignment="Center">
+                        <resources:Icon Kind="Gamepad" Size="32" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                        <TextBlock Text="还没有遥控器" FontSize="15" FontWeight="Medium" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,0,0,14"/>
+                        <Button Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Center"
+                                Command="{Binding AddDeviceCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <resources:Icon Kind="Add" Style="{StaticResource IconStyle}" Margin="0,0,6,0"/>
+                                <TextBlock Text="连接遥控器" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding DiscoveredDevices}"
+                              Visibility="{Binding HasDevices, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}"
+                                BorderThickness="1" Margin="0,0,0,12" Padding="18" CornerRadius="10">
+                            <StackPanel>
+                                <!-- 第一行：图标 + 名称/状态，右侧操作按钮 -->
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <!-- 已连接：重连 + 取消绑定 -->
+                                        <StackPanel Orientation="Horizontal"
+                                                    Visibility="{Binding IsConnected, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Button Padding="12,5" FontSize="12.5" Margin="0,0,6,0" Background="{DynamicResource Palette_333842}" BorderBrush="{DynamicResource Palette_4A5260}"
+                                                    Command="{Binding DataContext.ReconnectDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <resources:Icon Kind="Refresh" Style="{StaticResource IconStyle}" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="重连" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Padding="12,5" FontSize="12.5" Margin="0,0,6,0" Background="{DynamicResource Palette_333842}" BorderBrush="{DynamicResource Palette_4A5260}"
+                                                    Command="{Binding DataContext.DisconnectDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <resources:Icon Kind="Unplug" Style="{StaticResource IconStyle}" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="断开" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+
+                                        <!-- 未连接：连接 -->
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" FontSize="12.5" Margin="0,0,6,0"
+                                                Visibility="{Binding IsConnected, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Inverse}"
+                                                Command="{Binding DataContext.ConnectDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <resources:Icon Kind="Lightning" Style="{StaticResource IconStyle}" Margin="0,0,5,0"/>
+                                                <TextBlock Text="连接" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Padding="12,5" FontSize="12.5" Background="Transparent" BorderBrush="{DynamicResource Palette_663333}" Foreground="{DynamicResource Palette_FF6666}"
+                                                Command="{Binding DataContext.RemoveDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <resources:Icon Kind="Delete" Style="{StaticResource IconStyle}" Margin="0,0,5,0"/>
+                                                <TextBlock Text="取消绑定" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border Width="58" Height="58" CornerRadius="8" Margin="0,0,14,0"
+                                                Background="{DynamicResource Palette_1A1D20}" BorderBrush="{DynamicResource Palette_333740}" BorderThickness="1">
+                                            <Image Source="{Binding IllustrationSource}" Stretch="Uniform" Margin="4"/>
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name, FallbackValue='未知遥控器'}" FontWeight="SemiBold" FontSize="15"
+                                                       Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                         Fill="{Binding IsConnected, Converter={StaticResource BoolToBrushConverter}}"/>
+                                                <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           Text="{Binding IsConnected, Converter={StaticResource BoolToConnectionTextConverter}}"/>
+                                                <TextBlock Text=" · " FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           Text="{Binding BatteryLevel, Converter={StaticResource BatteryLevelDisplayConverter}}"/>
+                                                <TextBlock Text=" · " FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <TextBlock FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           Text="{Binding ModelDisplayName}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Border Height="1" Background="{DynamicResource BorderColorBrush}" Margin="0,14,0,12"/>
+
+                                <!-- 录音增益 -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="56"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="录音增益" FontSize="13" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                    <Slider Grid.Column="1" Minimum="1.0" Maximum="15.8" Value="{Binding Gain, Mode=TwoWay}"
+                                            TickFrequency="1.0" IsSnapToTickEnabled="False" VerticalAlignment="Center" Margin="14,0,14,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Gain, Converter={StaticResource GainToDbTextConverter}}"
+                                               FontFamily="Consolas" FontSize="13" Foreground="{DynamicResource Palette_00CC66}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="听不清就往右拉。" FontSize="12" Margin="0,4,0,0"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <Border Height="1" Background="{DynamicResource BorderColorBrush}" Margin="0,12,0,12"/>
+
+                                <!-- 语音键 -->
+                                <TextBlock Text="语音键触发方式" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,7"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                           Visibility="{Binding IsG9N9N, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                <WrapPanel Visibility="{Binding IsG9N9N, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <RadioButton Content="按一下开始，再按一下结束" IsChecked="{Binding IsSmartToggleMode}" GroupName="{Binding Id}"
+                                                 Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,18,0"/>
+                                    <RadioButton Content="按住说话，松开结束" IsChecked="{Binding IsHoldToTalkMode}" GroupName="{Binding Id}"
+                                                 Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                                </WrapPanel>
+                                <TextBlock Text="{Binding VoiceModeHelp}" FontSize="12" Margin="0,5,0,0"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"
+                                           Visibility="{Binding IsG9N9N, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                                <!-- 设备信息：只留四条常用参数 -->
+                                <Border Background="{DynamicResource Palette_1F2328}" BorderBrush="{DynamicResource Palette_333740}" BorderThickness="1"
+                                        CornerRadius="6" Padding="12,9" Margin="0,14,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="设备信息" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                        <UniformGrid Columns="2">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,14,3">
+                                                <TextBlock Text="蓝牙地址" FontSize="11" MinWidth="56" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <TextBlock Text="{Binding FormattedAddress}" FontSize="11" FontFamily="Consolas" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,14,3">
+                                                <TextBlock Text="固件版本" FontSize="11" MinWidth="56" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <TextBlock Text="{Binding HardwareInformation.FirmwareRevision, TargetNullValue=未读取, FallbackValue=未读取}" FontSize="11" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                                                <TextBlock Text="硬件型号" FontSize="11" MinWidth="56" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <TextBlock Text="{Binding HardwareInformation.ModelNumber, TargetNullValue=未读取, FallbackValue=未读取}" FontSize="11" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                                                <TextBlock Text="语音协议" FontSize="11" MinWidth="56" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <TextBlock Text="{Binding HardwareInformation.VoiceProtocol, TargetNullValue=未读取, FallbackValue=未读取}" FontSize="11" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>
