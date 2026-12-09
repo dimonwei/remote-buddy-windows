@@ -74,12 +74,12 @@
 
 到 [发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases) 取最新一版，两个包任选其一：
 
-| 版本 | 文件 | 大小 | 说明 |
+| 版本 | 下载 | 大小 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 安装版 | `RemoteBuddy-v26.12.09.39-win-x64-setup.exe` | 73 MB | 装到 `Program Files\RemoteBuddy`，带开始菜单与卸载项 |
-| 绿色版 | `RemoteBuddy-v26.12.09.39-win-x64-portable.zip` | 72 MB | 解压即用，不写注册表 |
+| 安装版 | [直接下载](https://gitee.com/dimonwei/remote-buddy-windows/releases/download/v26.12.09.39/RemoteBuddy-v26.12.09.39-win-x64-setup.exe) | 73 MB | 装到 `Program Files\RemoteBuddy`，带开始菜单与卸载项 |
+| 绿色版 | [直接下载](https://gitee.com/dimonwei/remote-buddy-windows/releases/download/v26.12.09.39/RemoteBuddy-v26.12.09.39-win-x64-portable.zip) | 72 MB | 解压即用，不写注册表 |
 
-两个包都是单个文件，点一下就能下完，没有分卷、不需要合并。
+点上面两个链接就是文件本身，不用进页面找附件，也没有分卷要合并。想看全部历史版本再去 [发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases)。
 
 **语音模型不在包里**，首次运行时程序自己下载（约 167 MB，从魔搭直连），界面上有个进度小窗，下完自动关掉。断了就接着下，下次启动也会继续；下不到只影响语音输入，其他功能照常。
 
