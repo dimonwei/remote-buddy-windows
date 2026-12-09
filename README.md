@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%2010%20%7C%2011-0078D6">
   <img src="https://img.shields.io/badge/.NET-10-512BD4">
   <img src="https://img.shields.io/badge/%E8%AF%86%E5%88%AB-%E6%9C%AC%E5%9C%B0%E7%A6%BB%E7%BA%BF-22c55e">
-  <img src="https://img.shields.io/badge/%E4%BD%93%E7%A7%AF-250MB%20%28%E5%90%AB%E6%A8%A1%E5%9E%8B%29-f59e0b">
+  <img src="https://img.shields.io/badge/%E4%BD%93%E7%A7%AF-78MB-f59e0b">
   <img src="https://img.shields.io/badge/%E6%94%B6%E8%B4%B9-%E5%85%A8%E5%85%8D%E8%B4%B9-ef4444">
 </p>
 
@@ -51,7 +51,7 @@
 
 ## 核心特性
 
-- **完全离线**：识别模型随包分发，语音不出本机，断网照常使用。
+- **完全离线**：识别在本机完成，语音不出本机；模型首次运行下好之后，断网照常使用。
 - **零外部依赖**：解压即用，不装虚拟声卡、不装驱动、不调用任何在线接口。
 - **说完就上屏**：识别完成直接把文字写进当前光标位置，几十毫秒；任何能打字的地方都能用。
 - **停顿自动上屏**：开启后可以在一次会话里停顿分段，不必每句话重按语音键。
@@ -62,9 +62,9 @@
 
 ## 快速上手
 
-1. **下载**：到 [发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases) 取安装包或绿色版。
-2. **安装**：安装包一路下一步即可；绿色版解压到固定目录，例如 `D:\Tools\RemoteBuddy`，模型在 `models/` 子目录，不要只拷 exe。
-3. **首次运行**：会弹一次 SmartScreen 提示，点「更多信息 → 仍要运行」；随后弹一次 UAC，因为采集遥控器按键需要管理员权限。
+1. **下载**：到 [发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases) 取安装包或绿色版，单个文件，直接下。
+2. **安装**：安装包一路下一步即可；绿色版解压到固定目录，例如 `D:\Tools\RemoteBuddy`，别只拷 exe —— 它还要同目录的 `hotwords.txt` 与 `licenses\`。
+3. **首次运行**：会弹一次 SmartScreen 提示，点「更多信息 → 仍要运行」；随后弹一次 UAC，因为采集遥控器按键需要管理员权限；接着自动下载语音模型（约 167 MB），进度走完自动关窗。
 4. **配对**：先在 Windows 蓝牙设置里配对遥控器，再在「遥控器连接」页点连接。
 5. **跟着向导走**：首次启动进入设置向导，按提示完成按键实测、收音测试与真实转写验收。
 
@@ -72,20 +72,18 @@
 
 ## 下载
 
-到 [发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases) 下 `v26.12.09.1` 的附件：
+到 [发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases) 取最新一版，两个包任选其一：
 
-| 版本 | 分卷 | 合并后 |
-| :--- | :--- | :--- |
-| 安装版 | `RemoteBuddy-v26.12.09.1-win-x64-setup.exe.001` `.002` `.003` | 约 194 MB 的安装包，装到 `Program Files\RemoteBuddy` |
-| 绿色版 | `RemoteBuddy-v26.12.09.1-win-x64-portable.zip.001` `.002` `.003` | 约 198 MB 的压缩包，解压即用 |
+| 版本 | 文件 | 大小 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 安装版 | `RemoteBuddy-v26.12.09.38-win-x64-setup.exe` | 73 MB | 装到 `Program Files\RemoteBuddy`，带开始菜单与卸载项 |
+| 绿色版 | `RemoteBuddy-v26.12.09.38-win-x64-portable.zip` | 72 MB | 解压即用，不写注册表 |
 
-Gitee 单个附件上限 100 MB，所以两个包都按 70 MB 切成了三段。**同一个包的三段要全部下齐**，放在同一个文件夹里，双击发行版里附带的 `合并分卷.cmd`，它会自动拼回完整文件；也可以手动在命令提示符里执行：
+两个包都是单个文件，点一下就能下完，没有分卷、不需要合并。
 
-```bat
-copy /b RemoteBuddy-v26.12.09.1-win-x64-setup.exe.001+RemoteBuddy-v26.12.09.1-win-x64-setup.exe.002+RemoteBuddy-v26.12.09.1-win-x64-setup.exe.003 RemoteBuddy-v26.12.09.1-win-x64-setup.exe
-```
+**语音模型不在包里**，首次运行时程序自己下载（约 167 MB，从魔搭直连），界面上有个进度小窗，下完自动关掉。断了就接着下，下次启动也会继续；下不到只影响语音输入，其他功能照常。
 
-合并出来的文件就是完整程序，不需要再解压。安装版与绿色版的程序本体完全一样，卸载安装版不会删掉 `%APPDATA%\RemoteBuddy` 里的配置。
+安装版与绿色版的程序本体完全一样，卸载安装版会连下载好的模型一起删掉，但保留 `%APPDATA%\RemoteBuddy` 里的配置。
 
 ## 支持设备
 
@@ -122,7 +120,7 @@ copy /b RemoteBuddy-v26.12.09.1-win-x64-setup.exe.001+RemoteBuddy-v26.12.09.1-wi
 | **外部依赖** | 需装 VB-CABLE 驱动；豆包、Chatterfly 还需 USB/IP 虚拟键盘 | 零驱动、零外部软件，解压即用 |
 | **遥控器支持** | 小米 RC003 / RC001、Chromecast G9N9N、GY3LE、T1 等 | 只保留 Chromecast G9N9N |
 | **界面** | WPF-UI（Fluent 风格） | 自绘控件，macOS 风格窗口与标题栏 |
-| **分发体积** | 较小（不含模型） | 约 250MB，其中约 170MB 是随包分发的识别模型 |
+| **分发体积** | 较小（不含模型） | 约 78MB；模型约 167MB，首次运行时下载 |
 
 删除的功能：虚拟声卡检测与安装、USB/IP 虚拟键盘、输入法联动与快捷键注入、小米与 T1 遥控器协议、Frida 采集方案的实现分支。
 
@@ -130,9 +128,9 @@ copy /b RemoteBuddy-v26.12.09.1-win-x64-setup.exe.001+RemoteBuddy-v26.12.09.1-wi
 
 需要 **Windows 10 / 11** 与 `global.json` 指定的 **.NET 10 SDK**。
 
-**第一步：准备识别模型**
+**第一步：准备识别模型（可选）**
 
-模型不入库（约 300MB）。从 [X-ASR](https://github.com/Gilgamesh-J/X-ASR) 获取 `sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03`，放到仓库根目录的 `models/` 下：
+模型不入库。只有在本地调试、想让程序开箱就有模型时才需要这一步；不做也行，程序运行时会自己去魔搭下。要放就从 [X-ASR](https://github.com/Gilgamesh-J/X-ASR) 获取 `sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03`，放到仓库根目录的 `models/` 下：
 
 ```text
 models/
@@ -156,10 +154,10 @@ dotnet build RemoteBuddy.sln -c Release
 dotnet publish src/RemoteBuddy.App/RemoteBuddy.App.csproj -c Release -r win-x64 \
   --self-contained true -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
-  -p:DebugType=none -o dist
+  -p:DebugType=none -p:BundleSpeechModel=false -o dist
 ```
 
-发布后把 `models/`、`hotwords.txt`、`LICENSE`、`THIRD_PARTY_NOTICES.md` 一并放进输出目录，就是绿色版的内容。
+发布后把 `hotwords.txt`、`LICENSE`、`THIRD_PARTY_NOTICES.md` 一并放进输出目录，就是绿色版的内容。`-p:BundleSpeechModel=false` 让出包不带模型，上面那步准备模型只影响本地调试；不加这个参数，本地 `models/` 会被打进包里。
 
 热词表 `hotwords.txt` 参与构建，缺失时发布包会丢掉热词功能，**必须随仓库保留**。`licenses/` 目录也要留着，发布目标依赖其中的 .NET 第三方声明文件。
 
@@ -168,7 +166,7 @@ dotnet publish src/RemoteBuddy.App/RemoteBuddy.App.csproj -c Release -r win-x64 
 | 项目 | 数值 |
 | :--- | :--- |
 | 语言 | C# / XAML（WPF，.NET 10） |
-| 源码规模 | 83 个 C# 文件、17 个 XAML 文件，约 3.9 万行 |
+| 源码规模 | 85 个 C# 文件、18 个 XAML 文件，约 4 万行 |
 | 直接依赖 | 2 个：CommunityToolkit.Mvvm、sherpa-onnx |
 | 许可 | GPL-3.0-only，永久免费 |
 | 本仓库不含 | 识别模型、编译产物、自动化测试工程 |
@@ -179,7 +177,7 @@ dotnet publish src/RemoteBuddy.App/RemoteBuddy.App.csproj -c Release -r win-x64 
 | :--- | :--- | :--- | :--- |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.0 | MIT | MVVM 源生成与命令绑定 |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)（`org.k2fsa.sherpa.onnx`） | 2.0.3 | Apache-2.0 | 本机离线语音识别 |
-| [X-ASR 模型](https://github.com/Gilgamesh-J/X-ASR) | 2026-06-03 | Apache-2.0 | 随包分发的中英混输识别模型 |
+| [X-ASR 模型](https://github.com/Gilgamesh-J/X-ASR) | 2026-06-03 | Apache-2.0 | 中英混输识别模型，首次运行时由程序下载 |
 | .NET 10 / Windows Desktop Runtime | 10.0.15 | MIT 与微软条款 | 自包含运行时 |
 
 完整许可全文、版权声明与来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

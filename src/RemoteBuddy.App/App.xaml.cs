@@ -81,6 +81,31 @@ public partial class App : Application
         "sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03";
 
     /// <summary>
+    /// 模型不在就下回来。装好了返回 true，取消或失败返回 false。
+    ///
+    /// 模型约 167MB，塞进安装包会把包撑到 190MB 以上，所以改成首次运行下载一次。
+    /// 之后的启动只做一次文件检查，不联网。
+    /// </summary>
+    private async Task<bool> EnsureSpeechModelAsync()
+    {
+        if (Services.ModelProvisioner.IsReady()) return true;
+
+        AppLogger.Info($"语音模型未就位（{Services.ModelProvisioner.MissingReason()}），开始下载", "App");
+
+        var window = new ModelDownloadWindow();
+        bool installed = await window.RunAsync();
+
+        if (!installed)
+        {
+            AppLogger.Warn("模型没下成，本次运行不启用语音输入；下次启动会再试", "App");
+            return false;
+        }
+
+        AppLogger.Info($"语音模型下载完成：{Services.ModelProvisioner.ModelDirectory}", "App");
+        return true;
+    }
+
+    /// <summary>
     /// 重新读热词清单，重建识别引擎并换上去。返回给界面看的一句话。
     ///
     /// 热词只在引擎初始化时读一次（引擎的硬限制：热词是解码时挂上去的自动机），
@@ -330,6 +355,12 @@ public partial class App : Application
     {
         try
         {
+            if (!await EnsureSpeechModelAsync())
+            {
+                AppLogger.Warn("未启用本地语音输入：识别模型缺失", "App");
+                return;
+            }
+
             var recognizer = await Task.Run(TryCreateSpeechRecognizer);
             if (recognizer is null)
             {
@@ -501,7 +532,7 @@ public partial class App : Application
         //    一直要到用户双击程序才以闪退的形式爆出来（真的爆过一次）。
         failures.AddRange(RenderIconProbes());
 
-        // ② 五个窗口各解析一遍 XAML、走一遍布局。
+        // ② 六个窗口各解析一遍 XAML、走一遍布局。
         //    不设 DataContext：绑定落空是静默的，但 XAML 解析、样式查找、
         //    资源键解析都会真跑，模板写错的窗口在这里就会抛。
         failures.AddRange(LayOutWindow("主窗口", () => new MainWindow(), size));
@@ -509,6 +540,7 @@ public partial class App : Application
         failures.AddRange(LayOutWindow("检测遥控器", () => new NewRemoteProbeWindow(), size));
         failures.AddRange(LayOutWindow("操作反馈", () => new ActionFeedbackWindow(), size));
         failures.AddRange(LayOutWindow("语音浮层", () => new VoiceHudWindow(), size));
+        failures.AddRange(LayOutWindow("下载模型", () => new ModelDownloadWindow(), size));
 
         foreach (string failure in failures)
         {
