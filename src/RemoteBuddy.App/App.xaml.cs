@@ -24,6 +24,7 @@ public partial class App : Application
     private EventWaitHandle? _showWindowEvent;
     private RegisteredWaitHandle? _showWindowWait;
     private VoiceHudWindow? _voiceHud;
+    private bool _speechLoadStarted;
 
     /// <summary>
     /// 接线语音提示浮层。浮层窗口只创建一次、反复复用，
@@ -138,7 +139,7 @@ public partial class App : Application
     }
 
 
-    private void OnStartup(object sender, StartupEventArgs e)
+    private async void OnStartup(object sender, StartupEventArgs e)
     {
         if (e.Args is ["--release-smoke-test"])
         {
@@ -304,6 +305,14 @@ public partial class App : Application
         if (showedInitialSetup)
         {
             AppLogger.Info("First-time setup detected: opening Onboarding wizard", "App");
+
+            // 向导第 4 步是「按住语音键说一句话」，而这套引擎原本要等向导关掉之后才加载，
+            // 于是那一步永远过不去、只剩「跳过设置」一条路。第一次运行就先把模型下好、
+            // 引擎挂上，再开向导。
+            // 下载期间只有下载窗一个窗口，必须先关掉「最后一个窗口关闭就退出」的默认行为。
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            await LoadSpeechRecognizerAsync();
+
             ShowWizardWindow(WizardMode.Full);
             if (_configService.Current.NeedsInitialOnboarding)
             {
@@ -353,6 +362,11 @@ public partial class App : Application
     /// </summary>
     private async Task LoadSpeechRecognizerAsync()
     {
+        // 首次运行会在开向导前先调一次，走到启动流程末尾又调一次。
+        // 第二次必须什么都不做，否则会重新弹下载窗。
+        if (_speechLoadStarted) return;
+        _speechLoadStarted = true;
+
         try
         {
             if (!await EnsureSpeechModelAsync())

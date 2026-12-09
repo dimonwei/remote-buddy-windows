@@ -76,8 +76,8 @@
 
 | 版本 | 文件 | 大小 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 安装版 | `RemoteBuddy-v26.12.09.38-win-x64-setup.exe` | 73 MB | 装到 `Program Files\RemoteBuddy`，带开始菜单与卸载项 |
-| 绿色版 | `RemoteBuddy-v26.12.09.38-win-x64-portable.zip` | 72 MB | 解压即用，不写注册表 |
+| 安装版 | `RemoteBuddy-v26.12.09.39-win-x64-setup.exe` | 73 MB | 装到 `Program Files\RemoteBuddy`，带开始菜单与卸载项 |
+| 绿色版 | `RemoteBuddy-v26.12.09.39-win-x64-portable.zip` | 72 MB | 解压即用，不写注册表 |
 
 两个包都是单个文件，点一下就能下完，没有分卷、不需要合并。
 
