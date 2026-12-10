@@ -58,6 +58,8 @@
 
 上面是文件本身的直链，点开就下，不用进发行版页面翻附件，也没有分卷。历史版本在[发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases)。
 
+同一份代码在 [GitHub](https://github.com/dimonwei/remote-buddy-windows) 与 [GitCode](https://gitcode.com/DIMONVIC/remote-buddy-windows) 也有镜像，那边同样能拿到安装包。
+
 **模型不随包分发。** 首次运行时程序从魔搭直连下载（约 167 MB），有进度小窗，下完自动关。中断会保留已下部分，下次接着下；下不到只影响语音输入，按键映射照常可用。
 
 安装版与绿色版的程序本体完全一样。卸载会连下载好的模型一起删掉，`%APPDATA%\RemoteBuddy` 里的配置保留。
