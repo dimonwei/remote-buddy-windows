@@ -76,8 +76,8 @@
 
 | 版本 | 下载 | 大小 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 安装版 | [直接下载](https://gitee.com/dimonwei/remote-buddy-windows/releases/download/v26.12.09.39/RemoteBuddy-v26.12.09.39-win-x64-setup.exe) | 73 MB | 装到 `Program Files\RemoteBuddy`，带开始菜单与卸载项 |
-| 绿色版 | [直接下载](https://gitee.com/dimonwei/remote-buddy-windows/releases/download/v26.12.09.39/RemoteBuddy-v26.12.09.39-win-x64-portable.zip) | 72 MB | 解压即用，不写注册表 |
+| 安装版 | [直接下载](https://gitee.com/dimonwei/remote-buddy-windows/releases/download/v26.12.10.42/RemoteBuddy-v26.12.10.42-win-x64-setup.exe) | 73 MB | 装到 `Program Files\RemoteBuddy`，带开始菜单与卸载项 |
+| 绿色版 | [直接下载](https://gitee.com/dimonwei/remote-buddy-windows/releases/download/v26.12.10.42/RemoteBuddy-v26.12.10.42-win-x64-portable.zip) | 72 MB | 解压即用，不写注册表 |
 
 点上面两个链接就是文件本身，不用进页面找附件，也没有分卷要合并。想看全部历史版本再去 [发行版页面](https://gitee.com/dimonwei/remote-buddy-windows/releases)。
 

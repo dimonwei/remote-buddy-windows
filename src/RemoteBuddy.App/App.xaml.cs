@@ -143,9 +143,10 @@ public partial class App : Application
     {
         if (e.Args is ["--release-smoke-test"])
         {
-            // Keep this resource-only check from creating a real user profile
-            // when OnExit logs the normal application shutdown.
-            AppLogger.Initialize(isEnabled: false);
+            // 自检失败必须留痕：这条命令是界面程序，没有控制台，
+            // 关掉日志等于失败原因写着写着就没了 —— 曾经出过一次偶发失败，
+            // 只拿到退出码 1，什么都查不到。
+            AppLogger.Initialize(isEnabled: true);
             RunReleaseSmokeTest();
             return;
         }

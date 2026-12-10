@@ -73,6 +73,21 @@ public static class ModelProvisioner
         "model-cache");
 
     /// <summary>
+    /// 建下载客户端。
+    ///
+    /// ⚠️ User-Agent 必须显式带上：魔搭前面的 Tengine 对没有 UA 的请求直接回 403。
+    /// 浏览器和 curl 都自带 UA，所以命令行试得通、换到程序里就 403 —— 这个坑踩过一次，
+    /// 报错长这样：Response status code does not indicate success: 403 (Forbidden)。
+    /// </summary>
+    internal static HttpClient CreateClient()
+    {
+        var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("RemoteBuddy/1.0");
+        client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
+        return client;
+    }
+
+    /// <summary>
     /// 下载并把模型装进程序目录。成功返回 null，失败返回一句给用户看的话。
     ///
     /// 每个文件先下到缓存目录，大小核对无误才搬进程序目录。
@@ -98,7 +113,7 @@ public static class ModelProvisioner
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var pending = new List<(string Name, string Cached)>(Files.Length);
 
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = CreateClient();
 
         foreach ((string name, long bytes) in Files)
         {
@@ -135,6 +150,11 @@ public static class ModelProvisioner
             catch (Exception ex)
             {
                 AppLogger.Error($"模型文件 {name} 下载失败", ex, "Model");
+
+                // 状态码写进界面文字里：只看「检查网络」没人知道是服务端拒了。
+                if (ex is HttpRequestException { StatusCode: { } status })
+                    return $"服务器拒绝了下载（HTTP {(int)status}），过一会儿再试。";
+
                 return "下载中断。检查一下网络，或者稍后再试 —— 已经下的部分会保留，重试接着下。";
             }
 
