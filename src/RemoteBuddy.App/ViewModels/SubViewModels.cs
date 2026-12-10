@@ -1344,10 +1344,18 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
 
 public partial class AboutViewModel : ObservableObject
 {
+    // 对外发布的唯一入口。写死在这里，别处不要重复拼字符串。
+    internal const string ProjectHomeUrl = "https://github.com/dimonwei/remote-buddy-windows";
+    internal const string IssueTrackerUrl = ProjectHomeUrl + "/issues";
+
     private readonly ConfigService? _config;
     private readonly Func<WindowsDiagnosticSnapshot>? _diagnosticSnapshotProvider;
     private readonly Action<string> _clipboardWriter;
     private readonly Action? _openNewRemoteProbe;
+    private readonly Action<string> _openUrl;
+
+    /// <summary>地址去掉协议头再显示，界面上少几个字符。</summary>
+    public string ProjectHomeDisplay => ProjectHomeUrl["https://".Length..];
 
     private bool _diagnosticLoggingEnabled;
     public bool DiagnosticLoggingEnabled
@@ -1395,9 +1403,11 @@ public partial class AboutViewModel : ObservableObject
         ConfigService? config,
         Func<WindowsDiagnosticSnapshot>? diagnosticSnapshotProvider = null,
         Action<string>? clipboardWriter = null,
-        Action? openNewRemoteProbe = null)
+        Action? openNewRemoteProbe = null,
+        Action<string>? openUrl = null)
     {
         _config = config;
+        _openUrl = openUrl ?? OpenUrlInShell;
         _diagnosticSnapshotProvider = diagnosticSnapshotProvider;
         _clipboardWriter = clipboardWriter ?? WriteTextToClipboard;
         _openNewRemoteProbe = openNewRemoteProbe;
@@ -1440,6 +1450,30 @@ public partial class AboutViewModel : ObservableObject
                 "没有日志文件",
                 System.Windows.MessageBoxButton.OK,
                 System.Windows.MessageBoxImage.Information);
+        }
+    }
+
+    [RelayCommand]
+    public void OpenProjectHome() => _openUrl(ProjectHomeUrl);
+
+    [RelayCommand]
+    public void OpenIssueTracker() => _openUrl(IssueTrackerUrl);
+
+    /// <summary>
+    /// 交给桌面 Explorer 打开，浏览器就不会继承本程序的管理员令牌。
+    /// 拿不到桌面 Shell 时退回直接启动。
+    /// </summary>
+    private static void OpenUrlInShell(string url)
+    {
+        try
+        {
+            ExplorerShellLauncher.Open(url);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"通过 Explorer 打开链接失败，改为直接启动：{ex.Message}", "AboutViewModel");
+            System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
         }
     }
 

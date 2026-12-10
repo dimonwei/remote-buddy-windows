@@ -88,12 +88,60 @@
                        Foreground="{Binding DiagnosticCopyStatusColor}"
                        Visibility="{Binding HasDiagnosticCopyStatus, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
+            <!-- 开源入口：软件里能直接跳到仓库，不用手抄地址 -->
+            <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderColorBrush}"
+                    BorderThickness="1" CornerRadius="12" Margin="0,12,0,0">
+                <StackPanel>
+
+                    <!-- 第 1 行：仓库地址 -->
+                    <DockPanel LastChildFill="True" Margin="16,12">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource CompactButtonStyle}"
+                                Command="{Binding OpenProjectHomeCommand}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <resources:Icon Kind="Star" Style="{StaticResource StatusIconStyle}" Margin="0,0,5,0"/>
+                                <TextBlock Text="打开仓库" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <DockPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <resources:Icon Kind="Star" DockPanel.Dock="Left" Style="{StaticResource StatusIconStyle}" Margin="0,0,7,0"/>
+                            <TextBlock Text="{Binding ProjectHomeDisplay}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DockPanel>
+
+                    <Border Height="1" Background="{DynamicResource BorderColorBrush}"/>
+
+                    <!-- 第 2 行：问题反馈 -->
+                    <DockPanel LastChildFill="True" Margin="16,12">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource CompactButtonStyle}"
+                                Command="{Binding OpenIssueTrackerCommand}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <resources:Icon Kind="Info" Style="{StaticResource StatusIconStyle}" Margin="0,0,5,0"/>
+                                <TextBlock Text="提个问题" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <DockPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <resources:Icon Kind="Info" DockPanel.Dock="Left" Style="{StaticResource StatusIconStyle}" Margin="0,0,7,0"/>
+                            <TextBlock Text="遇到问题、想要新功能，去仓库提" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
             <!-- 版权与来源：GPL-3.0 要求保留原作者署名，并标明本版为修改版 -->
             <StackPanel HorizontalAlignment="Center" Margin="0,22,0,0">
                 <TextBlock Text="© 2026 Remote Buddy Contributors"
                            FontSize="11" HorizontalAlignment="Center"
                            Foreground="{DynamicResource SecondaryTextBrush}"/>
                 <TextBlock Text="基于 zfdang/remote-buddy-windows 修改 · GPL-3.0-only"
+                           FontSize="11" HorizontalAlignment="Center" Margin="0,5,0,0"
+                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                <TextBlock Text="代码由 AI 编写，人工负责需求与验收"
                            FontSize="11" HorizontalAlignment="Center" Margin="0,5,0,0"
                            Foreground="{DynamicResource SecondaryTextBrush}"/>
             </StackPanel>
