@@ -19,6 +19,7 @@
   <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%2010%20%7C%2011-0078D6">
   <img src="https://img.shields.io/badge/%E8%AF%86%E5%88%AB-%E6%9C%AC%E5%9C%B0%E7%A6%BB%E7%BA%BF-22c55e">
   <img src="https://img.shields.io/badge/%E4%BD%93%E7%A7%AF-78MB-f59e0b">
+  <img src="https://img.shields.io/badge/%E4%BB%A3%E7%A0%81-AI%20%E7%BC%96%E5%86%99-8b5cf6">
   <img src="https://img.shields.io/badge/%E6%94%B6%E8%B4%B9-%E5%85%8D%E8%B4%B9-ef4444">
 </p>
 
@@ -126,6 +127,12 @@ dotnet publish src/RemoteBuddy.App/RemoteBuddy.App.csproj -c Release -r win-x64 
 模型不入库，`-p:BundleSpeechModel=false` 让出包不带模型，运行时自己下。想在本地调试时开箱就有模型，把它放到仓库根目录的 `models/` 下即可（目录结构见[上游模型仓库](https://github.com/Gilgamesh-J/X-ASR)），不加这个参数编译会把本地模型打进包。
 
 `hotwords.txt` 参与构建，缺了发布包会丢热词功能；`licenses/` 也必须在，发布目标依赖其中的第三方声明文件。
+
+## 关于代码
+
+代码由 AI 编写，我负责定义需求、判断取舍、在真机上逐项验收。写在明面上，是因为你下载之前有权知道它出自谁手。
+
+功能是实测过的，代码是 AI 写的，两件事都不隐瞒。
 
 ## 许可
 
