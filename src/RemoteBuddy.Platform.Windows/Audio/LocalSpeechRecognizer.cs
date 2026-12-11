@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text;
+using RemoteBuddy.Core.Bluetooth;
 
 namespace RemoteBuddy.Platform.Windows.Audio;
 
@@ -47,9 +48,23 @@ public sealed class LocalSpeechRecognizer : IDisposable
     private const string TokensFile = "tokens.txt";
 
     private readonly object _gate = new();
+
+    /// <summary>
+    /// 解码锁。和 <see cref="_gate"/> 分开是有原因的：<see cref="_gate"/> 在音频帧路径上
+    /// 一帧一拿，解码要几十毫秒，两者共用一把锁会把收音频卡住。
+    /// 它的另一个职责是让「释放原生句柄」和「正在解码」互斥 —— 见 <see cref="Dispose"/>。
+    /// </summary>
+    private readonly object _decodeGate = new();
     private readonly List<float> _buffer = new(16000 * 30);
     private SherpaOnnx.OfflineRecognizer? _recognizer;
     private bool _disposed;
+
+    /// <summary>
+    /// 正在解码的线程数。热词重载会在解码途中把旧引擎换掉，
+    /// 若无条件释放原生句柄，正在跑的那次解码就是 SEH 崩溃（真机上已经崩过两次）。
+    /// 现在改成：有人还在用就只打标记，最后一个用完的人负责释放。
+    /// </summary>
+    private int _activeRecognitions;
 
     public LocalSpeechRecognizer(LocalSpeechRecognizerOptions options)
     {
@@ -114,6 +129,12 @@ public sealed class LocalSpeechRecognizer : IDisposable
     }
 
     /// <summary>
+    /// 测试用：现在有几路解码在跑。给竞态用例留一个「确实正在解码」的判据，
+    /// 免得靠 Sleep 猜时机。
+    /// </summary>
+    internal int ActiveRecognitions => Volatile.Read(ref _activeRecognitions);
+
+    /// <summary>
     /// 追加一段解码后的音频。样本为 16 位有符号整数，采样率固定 16kHz 单声道。
     /// </summary>
     public void Append(ReadOnlySpan<short> samples)
@@ -149,24 +170,107 @@ public sealed class LocalSpeechRecognizer : IDisposable
     public string Recognize()
     {
         float[] samples;
+        SherpaOnnx.OfflineRecognizer recognizer;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
             // 少于 0.1 秒的音频几乎必然是误触，不送进模型。
-            if (_buffer.Count < 1600) return string.Empty;
+            if (_buffer.Count < 1600)
+            {
+                LastEmptyReason = SpeechEmptyReason.TooShort;
+                return string.Empty;
+            }
+
+            if (_recognizer is null)
+            {
+                LastEmptyReason = SpeechEmptyReason.NoEngine;
+                return string.Empty;
+            }
 
             samples = _buffer.ToArray();
             _buffer.Clear();
+            recognizer = _recognizer;
+
+            // 先登记再解码：登记发生在锁内， Dispose 也看这个计数，
+            // 所以「登记之后被 Dispose」不会释放到正在使用的句柄。
+            _activeRecognitions++;
         }
 
-        var recognizer = _recognizer;
-        if (recognizer is null) return string.Empty;
+        try
+        {
+            string text;
+            // 同一个引擎同时只跑一路解码。原本这里是裸调用，两路进来就是未定义行为。
+            lock (_decodeGate)
+            {
+                using var stream = recognizer.CreateStream();
+                stream.AcceptWaveform(16000, samples);
+                recognizer.Decode(stream);
+                text = NormalizeRecognizedText(stream.Result.Text);
+            }
 
-        using var stream = recognizer.CreateStream();
-        stream.AcceptWaveform(16000, samples);
-        recognizer.Decode(stream);
-        return NormalizeRecognizedText(stream.Result.Text);
+            // 空结果的两种来源必须分开：静音是采集的锅，没吐出字是模型的锅。
+            LastEmptyReason = text.Length > 0
+                ? SpeechEmptyReason.None
+                : IsEssentiallySilent(samples) ? SpeechEmptyReason.TooQuiet : SpeechEmptyReason.NoTranscript;
+
+            return text;
+        }
+        finally
+        {
+            ReleaseRecognition();
+        }
+    }
+
+    /// <summary>
+    /// 这一段音频是不是基本没声音。
+    ///
+    /// 门限取 200（约 -44 dBFS）：正常说话的均方根在 1000 以上，底噪通常低于 60。
+    /// 宁可把有声音的段判成「没听清」，也不要把用户真说的话报成「没说话」——
+    /// 后者会让人以为麦克风坏了。
+    /// </summary>
+    internal static bool IsEssentiallySilent(ReadOnlySpan<float> samples)
+    {
+        if (samples.Length == 0) return true;
+
+        // 每 8 个样本取一个就够：语音的过零点远多于 8，抽样不影响判定，只省 8 倍算力。
+        double sumSquares = 0;
+        int counted = 0;
+        for (int i = 0; i < samples.Length; i += 8)
+        {
+            double value = samples[i];
+            sumSquares += value * value;
+            counted++;
+        }
+
+        double rms = Math.Sqrt(sumSquares / counted) * 32768.0;
+        return rms < 200.0;
+    }
+
+    /// <summary>
+    /// 上一次识别为空的原因。有文字时是 <see cref="SpeechEmptyReason.None"/>。
+    /// 由 App 层读出来写进会话摘要，用来把白说率拆开。
+    /// </summary>
+    public SpeechEmptyReason LastEmptyReason { get; private set; } = SpeechEmptyReason.None;
+
+    /// <summary>解码结束。若这期间有人要求销毁，由最后一个退出的人释放原生句柄。</summary>
+    private void ReleaseRecognition()
+    {
+        SherpaOnnx.OfflineRecognizer? pending = null;
+        lock (_gate)
+        {
+            _activeRecognitions--;
+            if (_activeRecognitions <= 0 && _disposed)
+            {
+                pending = _recognizer;
+                _recognizer = null;
+            }
+        }
+
+        if (pending is not null)
+        {
+            lock (_decodeGate) pending.Dispose();
+        }
     }
 
     /// <summary>
@@ -257,15 +361,33 @@ public sealed class LocalSpeechRecognizer : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// 销毁。有人在解码时不立刻释放原生句柄，只打标记 —— 那次解码跑完后由
+    /// <see cref="ReleaseRecognition"/> 收尾。这是修 SEH 崩溃的关键：
+    /// 热词重载会「新建引擎 → 替换 → Dispose 旧引擎」，旧引擎此刻可能正在解码。
+    ///
+    /// 注意这套语义是同步的：真到要释放时会等解码跑完。UI 线程上调用请丢给后台，
+    /// 否则会卡住界面（App 层热词重载已经这么做了）。
+    /// </summary>
     public void Dispose()
     {
+        SherpaOnnx.OfflineRecognizer? pending = null;
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
-            _recognizer?.Dispose();
-            _recognizer = null;
             _buffer.Clear();
+
+            if (_activeRecognitions <= 0)
+            {
+                pending = _recognizer;
+                _recognizer = null;
+            }
+        }
+
+        if (pending is not null)
+        {
+            lock (_decodeGate) pending.Dispose();
         }
     }
 }

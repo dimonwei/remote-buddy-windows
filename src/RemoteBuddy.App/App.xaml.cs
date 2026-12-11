@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Remote Buddy Contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using RemoteBuddy.App.ViewModels;
@@ -16,6 +17,16 @@ namespace RemoteBuddy.App;
 public partial class App : Application
 {
     private const string ShowWindowEventName = @"Local\RemoteBuddy.Windows.ShowWindow";
+
+    /// <summary>
+    /// 进程内计时起点，冷启动指标全部以它为基准。
+    /// 静态字段在 App 类型首次被碰到时就初始化，早于任何窗口与模型加载。
+    /// </summary>
+    private static readonly long StartupTicks = Stopwatch.GetTimestamp();
+
+    /// <summary>距进程内计时起点过了多少毫秒。</summary>
+    internal static long ElapsedSinceStartupMs() =>
+        (long)((Stopwatch.GetTimestamp() - StartupTicks) * 1000.0 / Stopwatch.Frequency);
 
     private ConfigService? _configService;
     private MultiRemoteBluetoothManager? _bluetoothManager;
@@ -60,6 +71,7 @@ public partial class App : Application
                 return null;
             }
 
+            var loadWatch = Stopwatch.StartNew();
             var recognizer = new RemoteBuddy.Platform.Windows.Audio.LocalSpeechRecognizer(
                 new RemoteBuddy.Platform.Windows.Audio.LocalSpeechRecognizerOptions
                 {
@@ -67,8 +79,11 @@ public partial class App : Application
                     NumThreads = 4,
                     Hotwords = Services.HotwordService.Load(),
                 });
+            loadWatch.Stop();
 
-            AppLogger.Info($"本地语音识别引擎已就绪：{modelDir}", "App");
+            // 这行是冷启动唯一的量化依据：167MB 模型进内存 + ONNX 会话初始化的真实成本。
+            // 想知道「降线程数」「换 mmap」有没有用，就看这个数字变不变。
+            AppLogger.Info($"本地语音识别引擎已就绪：加载耗时 {loadWatch.ElapsedMilliseconds}ms，{modelDir}", "App");
             return recognizer;
         }
         catch (Exception ex)
@@ -124,7 +139,7 @@ public partial class App : Application
             if (recognizer is null) return "识别引擎重建失败，热词没换。详情看日志。";
 
             var previous = _bluetoothManager.AttachSpeechRecognizer(recognizer);
-            previous?.Dispose();
+            DisposeRecognizerInBackground(previous);
 
             AppLogger.Info($"热词已重新加载：{count} 个词", "App");
             return count == 0
@@ -383,15 +398,17 @@ public partial class App : Application
                 return;
             }
 
-            _bluetoothManager?.AttachSpeechRecognizer(recognizer);
+            var previous = _bluetoothManager?.AttachSpeechRecognizer(recognizer);
+            DisposeRecognizerInBackground(previous);
 
             // 以前这里写死 true，等于「识别后自动回车」永远开着、用户关不掉。
             // 现在读配置，和通用页那个开关是同一个值。
             bool sendEnterAfterInsert = _configService?.Current.VoiceInput.SendEnterAfterInsert ?? true;
             if (_mainViewModel is not null && _mainViewModel.EnableLocalVoiceInput(sendEnterAfterInsert))
             {
+                // 「启动后立刻说话没反应」到底有多久，就看这一行的时间差。
                 AppLogger.Info(
-                    $"本地语音输入已启用：识别 → 上屏{(sendEnterAfterInsert ? " → 回车" : "")}",
+                    $"本地语音输入已启用：识别 → 上屏{(sendEnterAfterInsert ? " → 回车" : "")}（语音可用，距进程启动 {ElapsedSinceStartupMs()}ms）",
                     "App");
             }
         }
@@ -399,6 +416,29 @@ public partial class App : Application
         {
             AppLogger.Error("语音识别引擎后台加载失败", ex, "App");
         }
+    }
+
+    /// <summary>
+    /// 释放换下来的旧引擎。必须丢后台：旧引擎里挂着上百 MB 的模型，
+    /// 而且在<strong>解码途中被释放</strong>正是之前两次原生崩溃的来源 ——
+    /// 现在的 Dispose 会等这次解码跑完才真正释放句柄，等在 UI 线程上就是界面卡死。
+    /// </summary>
+    private static void DisposeRecognizerInBackground(
+        RemoteBuddy.Platform.Windows.Audio.LocalSpeechRecognizer? recognizer)
+    {
+        if (recognizer is null) return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                recognizer.Dispose();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"释放旧识别引擎失败：{ex.Message}", "App");
+            }
+        });
     }
 
     internal static WizardMode? GetStartupWizardMode(bool needsInitialSetup, WizardMode? draftMode) =>

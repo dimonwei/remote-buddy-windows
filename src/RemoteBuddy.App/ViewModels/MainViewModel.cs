@@ -40,6 +40,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private VoiceSegmentationTracker? _voiceSegmenter;
     private int _voiceSegmentBusy;
 
+    // 「引擎还没加载完就按了语音键」每次进程只记一次：这是启动窗口的问题，
+    // 记多了对诊断没有新信息，只会把日志刷满。
+    private bool _voiceEngineMissingLogged;
+
     internal Func<bool> IsAdministratorForTest { get; set; } = BluetoothAdapterHelper.IsAdministrator;
     internal Func<string, bool> SendShortcutClickForTest { get; set; } = NativeInputSender.SendShortcutClick;
     internal Func<string, bool> SendVoiceShortcutDownForTest { get; set; } = NativeInputSender.SendShortcutDown;
@@ -1584,13 +1588,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
             // 识别引擎未就绪时这里什么都不做，音频会被丢弃而不是误送进任何输入工具。
             if (_localVoiceInput is not null)
             {
-                _localVoiceInput.BeginSession();
+                _localVoiceInput.BeginSession(session.TriggerMode);
                 ActiveOnboardingVm?.BeginVoiceTrial();
 
                 // 上一轮残留的「正在说话」状态必须清掉，否则第一次停顿会被算成一段超长的话。
                 if (_voiceSegmenter is null) _voiceSegmenter = new VoiceSegmentationTracker();
                 else _voiceSegmenter.Reset();
                 Volatile.Write(ref _voiceSegmentBusy, 0);
+            }
+            else if (!_voiceEngineMissingLogged)
+            {
+                // 引擎还在加载（约 3 秒）时按下语音键，音频会被直接丢掉、界面毫无反应。
+                // 以前这件事没有任何记录，事后根本查不出「按下没反应」发生在第几秒。
+                _voiceEngineMissingLogged = true;
+                AppLogger.Warn(
+                    $"语音引擎尚未就绪，本次语音的音频将被丢弃（距进程启动 {App.ElapsedSinceStartupMs()}ms）",
+                    "MainViewModel");
             }
             VoiceHudSessionStarted?.Invoke();
         }
@@ -1645,6 +1658,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 // 之前在界面线程上直接识别，松手那一刻整个窗口连同提示框都会僵住。
                 if (_localVoiceInput is { } voiceInput)
                 {
+                    // 先记下松手时刻再派后台：晚一步记，线程池排队的空转就会被算进「排空耗时」。
+                    voiceInput.MarkKeyReleased();
                     VoiceHudRecognizing?.Invoke();
                     _ = Task.Run(() =>
                     {
@@ -1710,7 +1725,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             () => _bluetoothManager.RecognizeSpeech(),
             () => _bluetoothManager.ResetSpeechBuffer(),
             () => SendShortcutClickForTest("Enter"),
-            sendEnterAfterInsert);
+            sendEnterAfterInsert,
+            () => _bluetoothManager.LastSpeechEmptyReason);
 
         AppLogger.Info($"本地语音输入已启用，识别后{(sendEnterAfterInsert ? "自动发送回车" : "仅上屏")}", "MainViewModel");
 

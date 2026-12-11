@@ -21,6 +21,31 @@ public readonly record struct EtwAttributeFilter(
     public bool HasHidRange => HidHandleStart > 0 && HidHandleEnd >= HidHandleStart;
 }
 
+/// <summary>
+/// 一次识别为什么没出字。
+///
+/// 旧实现把这四种情况一律记成「语音识别结果为空」，日志里看不出区别 ——
+/// 于是「用户压根没说话」「说话太短被当误触」「引擎没听清」全被算进同一个白说率，
+/// 想优化也无从下手。分开以后，白说率从哪来才说得清。
+/// </summary>
+public enum SpeechEmptyReason
+{
+    /// <summary>有文字，什么都没缺。</summary>
+    None = 0,
+
+    /// <summary>音频短于 0.1 秒，按误触丢弃。</summary>
+    TooShort,
+
+    /// <summary>能量低到基本是静音。门限保守：宁可判「没听清」也不误报「没声音」。</summary>
+    TooQuiet,
+
+    /// <summary>模型跑完了，但一个词都没吐出来。</summary>
+    NoTranscript,
+
+    /// <summary>识别引擎没挂上，或正好在热词重载时被换掉。</summary>
+    NoEngine
+}
+
 public interface IBluetoothManager : IDisposable
 {
     bool IsScanning { get; }
@@ -60,6 +85,9 @@ public interface IBluetoothManager : IDisposable
     bool HasSpeechRecognizer => false;
     void ResetSpeechBuffer() { }
     string RecognizeSpeech() => string.Empty;
+
+    /// <summary>上一次识别为空的原因，用于把白说率拆成「太短 / 静音 / 没听清 / 无引擎」。</summary>
+    SpeechEmptyReason LastSpeechEmptyReason => SpeechEmptyReason.None;
 
     /// <summary>把「最长时长」的计时起点挪到此刻：连续语音每上屏一段就重来一次。</summary>
     void ExtendVoiceSession() { }

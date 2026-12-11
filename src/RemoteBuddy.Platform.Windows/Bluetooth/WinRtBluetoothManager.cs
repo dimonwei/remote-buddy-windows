@@ -3018,6 +3018,10 @@ public sealed class WinRtBluetoothManager : IBluetoothManager
     void IBluetoothManager.ResetSpeechBuffer() => ResetSpeechBuffer();
     string IBluetoothManager.RecognizeSpeech() => RecognizeSpeech();
 
+    /// <summary>上一次识别为什么没出字，直接取当前引擎的判定。</summary>
+    public SpeechEmptyReason LastSpeechEmptyReason =>
+        Volatile.Read(ref _speechRecognizer)?.LastEmptyReason ?? SpeechEmptyReason.NoEngine;
+
     private void QueueVoiceStarted(ulong address, TaskCompletionSource<bool>? confirmation = null)
     {
         int connection = _connectionGeneration;

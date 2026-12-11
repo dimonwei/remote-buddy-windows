@@ -1,7 +1,10 @@
 // Copyright (C) 2026 Remote Buddy Contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
+using RemoteBuddy.Core.Bluetooth;
 using RemoteBuddy.Core.Diagnostics;
+using RemoteBuddy.Core.Models;
 
 namespace RemoteBuddy.App.Services;
 
@@ -46,28 +49,43 @@ public readonly record struct VoiceInputResult(string Text, VoiceInputOutcome Ou
 ///
 /// 采用「松手后一次性上屏」而非「边说边出字」：流式上屏缺少右侧上下文，
 /// 同音字判断不准，屏上文字会反复闪烁替换，且会打断口述思路。
+///
+/// 每次会话结束都写一行摘要（见 <see cref="VoiceSessionSummary"/>）。
+/// 那行日志是定位「慢在哪一段、白说是什么原因」的唯一依据，
+/// 没有它只能翻散落的七八条记录去对时间戳。
 /// </summary>
 public sealed class LocalVoiceInputService
 {
+    private static int _nextSessionId;
+
     private readonly ICommonPhraseInserter _inserter;
     private readonly Func<string> _recognize;
     private readonly Action _resetBuffer;
     private readonly Action _sendEnter;
+    private readonly Func<SpeechEmptyReason>? _emptyReason;
     private bool _sendEnterAfterInsert;
     private CommonPhraseTarget? _capturedTarget;
+
+    private int _sessionId;
+    private bool _sessionActive;
+    private long _pressTicks;
+    private long _releaseTicks;
+    private VoiceTriggerMode _triggerMode = VoiceTriggerMode.HoldToTalk;
 
     public LocalVoiceInputService(
         ICommonPhraseInserter inserter,
         Func<string> recognize,
         Action resetBuffer,
         Action sendEnter,
-        bool sendEnterAfterInsert = true)
+        bool sendEnterAfterInsert = true,
+        Func<SpeechEmptyReason>? emptyReason = null)
     {
         _inserter = inserter ?? throw new ArgumentNullException(nameof(inserter));
         _recognize = recognize ?? throw new ArgumentNullException(nameof(recognize));
         _resetBuffer = resetBuffer ?? throw new ArgumentNullException(nameof(resetBuffer));
         _sendEnter = sendEnter ?? throw new ArgumentNullException(nameof(sendEnter));
         _sendEnterAfterInsert = sendEnterAfterInsert;
+        _emptyReason = emptyReason;
     }
 
     /// <summary>
@@ -85,11 +103,17 @@ public sealed class LocalVoiceInputService
     /// 会话开始：清空识别缓冲，并锁定当前前台窗口作为注入目标。
     /// 必须在识别之前锁定，否则文字可能被打进错误的窗口。
     /// </summary>
-    public void BeginSession()
+    public void BeginSession(VoiceTriggerMode triggerMode = VoiceTriggerMode.HoldToTalk)
     {
         _resetBuffer();
         _capturedTarget = _inserter.CaptureTarget();
         LastRecognizedText = string.Empty;
+
+        _triggerMode = triggerMode;
+        _sessionId = Interlocked.Increment(ref _nextSessionId);
+        _sessionActive = true;
+        _pressTicks = Stopwatch.GetTimestamp();
+        _releaseTicks = 0;
 
         if (_capturedTarget is null)
         {
@@ -102,6 +126,16 @@ public sealed class LocalVoiceInputService
     }
 
     /// <summary>
+    /// 遥控器松手那一刻的时间戳。
+    /// 由界面线程在收到「语音会话结束」时立刻调用，早于派发到后台去识别 ——
+    /// 否则统计出来的「排空耗时」里会混进线程池排队的空转，白白吓人。
+    /// </summary>
+    public void MarkKeyReleased()
+    {
+        if (_sessionActive) _releaseTicks = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
     /// 会话结束：识别本次音频，注入目标窗口，并按配置发送回车。
     /// 返回值如实区分「没识别出来」「识别出来但没打进去」「已上屏」三种结局。
     /// </summary>
@@ -111,18 +145,55 @@ public sealed class LocalVoiceInputService
         // 那会把 _capturedTarget 换成新窗口。取走之后再识别，上一段文字才不会打进新窗口。
         var target = _capturedTarget;
         _capturedTarget = null;
-        return RecognizeAndInsert(target);
+        return RunSession(target, continuousSegment: false);
     }
 
     /// <summary>
     /// 连续模式专用：把累积的这一段识别上屏，会话继续。
     /// 与 <see cref="EndSession"/> 的唯一区别是不释放目标窗口 —— 释放了，后面每一段都无处可打。
     /// </summary>
-    public VoiceInputResult RecognizeSegment() => RecognizeAndInsert(_capturedTarget);
+    public VoiceInputResult RecognizeSegment() => RunSession(_capturedTarget, continuousSegment: true);
 
-    private VoiceInputResult RecognizeAndInsert(CommonPhraseTarget? target)
+    private VoiceInputResult RunSession(CommonPhraseTarget? target, bool continuousSegment)
+    {
+        long startTicks = Stopwatch.GetTimestamp();
+
+        // 松手（或上一段结束）到真正开始解码之间的空档：排空残余音频 + 线程调度。
+        long baselineTicks = _releaseTicks != 0 ? _releaseTicks : startTicks;
+        int waitMs = ElapsedMs(baselineTicks, startTicks);
+
+        var (result, decodeMs, injectMs) = RecognizeAndInsert(target);
+        int charCount = result.Text.Length;
+
+        if (_sessionActive)
+        {
+            int totalMs = ElapsedMs(baselineTicks, Stopwatch.GetTimestamp());
+            AppLogger.Info(
+                VoiceSessionSummary.Format(
+                    _sessionId,
+                    _triggerMode,
+                    continuousSegment,
+                    new VoiceSessionTiming(totalMs, waitMs, decodeMs, injectMs),
+                    targetLockedAtStart: target is not null,
+                    result.Outcome,
+                    charCount,
+                    _emptyReason?.Invoke() ?? SpeechEmptyReason.None),
+                "LocalVoiceInput");
+        }
+
+        if (!continuousSegment)
+        {
+            _sessionActive = false;
+            _releaseTicks = 0;
+        }
+
+        return result;
+    }
+
+    private (VoiceInputResult Result, int DecodeMs, int InjectMs) RecognizeAndInsert(CommonPhraseTarget? target)
     {
         string text;
+        long decodeStart = Stopwatch.GetTimestamp();
         try
         {
             text = _recognize();
@@ -131,34 +202,38 @@ public sealed class LocalVoiceInputService
         {
             AppLogger.Error("语音识别调用失败", ex, "LocalVoiceInput");
             LastRecognizedText = string.Empty;
-            return new VoiceInputResult(string.Empty, VoiceInputOutcome.NoSpeech, false);
+            return (new VoiceInputResult(string.Empty, VoiceInputOutcome.NoSpeech, false), ElapsedMs(decodeStart, Stopwatch.GetTimestamp()), 0);
         }
 
+        int decodeMs = ElapsedMs(decodeStart, Stopwatch.GetTimestamp());
         LastRecognizedText = text;
 
         if (string.IsNullOrWhiteSpace(text))
         {
             AppLogger.Info("语音识别结果为空，不执行注入", "LocalVoiceInput");
-            return new VoiceInputResult(string.Empty, VoiceInputOutcome.NoSpeech, false);
+            return (new VoiceInputResult(string.Empty, VoiceInputOutcome.NoSpeech, false), decodeMs, 0);
         }
 
         AppLogger.Info($"语音识别完成，共 {text.Length} 字：{text}", "LocalVoiceInput");
 
         bool inserted;
+        long injectStart = Stopwatch.GetTimestamp();
         try
         {
             inserted = _inserter.InsertText(text, target);
         }
         catch (Exception ex)
         {
+            int failedInjectMs = ElapsedMs(injectStart, Stopwatch.GetTimestamp());
             AppLogger.Error($"文字注入失败（识别结果：{text}）", ex, "LocalVoiceInput");
-            return new VoiceInputResult(text, VoiceInputOutcome.InsertFailed, false);
+            return (new VoiceInputResult(text, VoiceInputOutcome.InsertFailed, false), decodeMs, failedInjectMs);
         }
 
         if (!inserted)
         {
+            int failedInjectMs = ElapsedMs(injectStart, Stopwatch.GetTimestamp());
             AppLogger.Warn($"文字注入未成功，可能是目标窗口已切换（识别结果：{text}）", "LocalVoiceInput");
-            return new VoiceInputResult(text, VoiceInputOutcome.InsertFailed, false);
+            return (new VoiceInputResult(text, VoiceInputOutcome.InsertFailed, false), decodeMs, failedInjectMs);
         }
 
         AppLogger.Info($"文字已注入目标窗口，共 {text.Length} 字", "LocalVoiceInput");
@@ -166,20 +241,23 @@ public sealed class LocalVoiceInputService
         if (!_sendEnterAfterInsert)
         {
             AppLogger.Info("按配置只上屏，不发送回车", "LocalVoiceInput");
-            return new VoiceInputResult(text, VoiceInputOutcome.Inserted, false);
+            return (new VoiceInputResult(text, VoiceInputOutcome.Inserted, false), decodeMs, ElapsedMs(injectStart, Stopwatch.GetTimestamp()));
         }
 
         try
         {
             _sendEnter();
             AppLogger.Info("已发送回车", "LocalVoiceInput");
-            return new VoiceInputResult(text, VoiceInputOutcome.Inserted, true);
+            return (new VoiceInputResult(text, VoiceInputOutcome.Inserted, true), decodeMs, ElapsedMs(injectStart, Stopwatch.GetTimestamp()));
         }
         catch (Exception ex)
         {
             // 文字已经上屏，回车失败不影响主流程，但必须让用户知道。
             AppLogger.Error("发送回车失败（文字已上屏）", ex, "LocalVoiceInput");
-            return new VoiceInputResult(text, VoiceInputOutcome.Inserted, false);
+            return (new VoiceInputResult(text, VoiceInputOutcome.Inserted, false), decodeMs, ElapsedMs(injectStart, Stopwatch.GetTimestamp()));
         }
     }
+
+    private static int ElapsedMs(long startTicks, long endTicks) =>
+        (int)Math.Round((endTicks - startTicks) * 1000.0 / Stopwatch.Frequency);
 }

@@ -128,6 +128,10 @@ public sealed class MultiRemoteBluetoothManager : IBluetoothManager
 
     public string RecognizeSpeech() => ActiveVoiceOwner?.RecognizeSpeech() ?? string.Empty;
 
+    /// <summary>上一次识别为什么没出字。没有活跃会话时按「引擎没挂上」算。</summary>
+    public SpeechEmptyReason LastSpeechEmptyReason =>
+        ActiveVoiceOwner?.LastSpeechEmptyReason ?? SpeechEmptyReason.NoEngine;
+
     public void ExtendVoiceSession() => ActiveVoiceOwner?.ExtendVoiceSession();
 
     public IReadOnlyCollection<ulong> ConnectedDeviceAddresses => _remotes
