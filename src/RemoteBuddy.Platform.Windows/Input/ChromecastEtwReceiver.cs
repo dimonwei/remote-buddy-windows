@@ -496,7 +496,7 @@ public sealed class ChromecastEtwReceiver : IDisposable
             }
             if (cancellationToken.IsCancellationRequested) return;
             if (unboundSources.Length == 0) continue;
-            AppLogger.Warn($"ETW GATT probe unbound at the {(seconds == 4 ? 4 : 12)}s check: event402Seen={_sawPacketEvent}; {string.Join(", ", unboundSources)}",
+            AppLogger.Warn($"ETW GATT probe unbound at the {seconds}s check: event402Seen={_sawPacketEvent}; {string.Join(", ", unboundSources)}",
                 "ChromecastEtwReceiver");
         }
     }

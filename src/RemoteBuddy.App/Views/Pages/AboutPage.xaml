@@ -79,6 +79,37 @@
                                        Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                     </DockPanel>
+
+                    <Border Height="1" Background="{DynamicResource BorderColorBrush}"/>
+
+                    <!-- 第 3 行：检测更新。三家镜像同时问，最快的那个回话。 -->
+                    <DockPanel LastChildFill="True" Margin="16,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource CompactButtonStyle}" Margin="0,0,6,0"
+                                    Command="{Binding DownloadUpdateCommand}"
+                                    Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <resources:Icon Kind="Lightning" Style="{StaticResource StatusIconStyle}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="下载新版本" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource CompactButtonStyle}"
+                                    Command="{Binding CheckUpdateCommand}"
+                                    IsEnabled="{Binding CanCheckUpdate}">
+                                <StackPanel Orientation="Horizontal">
+                                    <resources:Icon Kind="Refresh" Style="{StaticResource StatusIconStyle}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="检测更新" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <DockPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <resources:Icon Kind="Refresh" DockPanel.Dock="Left" Style="{StaticResource StatusIconStyle}" Margin="0,0,7,0"/>
+                            <TextBlock Text="{Binding UpdateStatus}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DockPanel>
                 </StackPanel>
             </Border>
 

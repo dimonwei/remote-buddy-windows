@@ -296,6 +296,20 @@ public sealed class MultiRemoteBluetoothManager : IBluetoothManager
         _autoReconnect.NotifySystemResume();
     }
 
+    /// <summary>
+    /// 冷启动后补一轮有界重连。开机时蓝牙栈刚上电、遥控器还在休眠，
+    /// 启动流程里那一次连接几乎必然失败，失败之后原来没有任何重试。
+    /// </summary>
+    public void NotifyStartupReconnect()
+    {
+        if (Volatile.Read(ref _disposed) != 0) return;
+        if (_autoReconnect.HasTargets)
+        {
+            _connectionWatcher.EnsureStarted();
+        }
+        _autoReconnect.StartStartupSweep();
+    }
+
     public void NotifyHidDeviceArrival(ulong? address = null)
     {
         if (Volatile.Read(ref _disposed) != 0) return;

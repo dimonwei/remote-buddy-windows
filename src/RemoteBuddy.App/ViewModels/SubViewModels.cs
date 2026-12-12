@@ -1354,6 +1354,9 @@ public partial class AboutViewModel : ObservableObject
     private readonly Action? _openNewRemoteProbe;
     private readonly Action<string> _openUrl;
 
+    /// <summary>检测更新的动作。测试里换成假的，不真的连网。</summary>
+    private readonly Func<string, CancellationToken, Task<UpdateCheckResult>> _updateChecker;
+
     /// <summary>地址去掉协议头再显示，界面上少几个字符。</summary>
     public string ProjectHomeDisplay => ProjectHomeUrl["https://".Length..];
 
@@ -1390,6 +1393,24 @@ public partial class AboutViewModel : ObservableObject
 
     public bool HasDiagnosticCopyStatus => !string.IsNullOrEmpty(DiagnosticCopyStatus);
 
+    /// <summary>检测更新的结果一句话。点了才有内容，之前是这行的说明。</summary>
+    [ObservableProperty]
+    private string _updateStatus = "点一下检查有没有新版本";
+
+    /// <summary>正在连仓库。按钮跟着变灰，免得连点。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckUpdate))]
+    private bool _isCheckingUpdate;
+
+    public bool CanCheckUpdate => !IsCheckingUpdate;
+
+    /// <summary>有新版本才显示下载按钮。</summary>
+    [ObservableProperty]
+    private bool _updateAvailable;
+
+    private string? _updateDownloadUrl;
+    private string? _updateReleasePage;
+
     public AboutViewModel() : this(null)
     {
     }
@@ -1404,10 +1425,12 @@ public partial class AboutViewModel : ObservableObject
         Func<WindowsDiagnosticSnapshot>? diagnosticSnapshotProvider = null,
         Action<string>? clipboardWriter = null,
         Action? openNewRemoteProbe = null,
-        Action<string>? openUrl = null)
+        Action<string>? openUrl = null,
+        Func<string, CancellationToken, Task<UpdateCheckResult>>? updateChecker = null)
     {
         _config = config;
         _openUrl = openUrl ?? OpenUrlInShell;
+        _updateChecker = updateChecker ?? UpdateChecker.CheckAsync;
         _diagnosticSnapshotProvider = diagnosticSnapshotProvider;
         _clipboardWriter = clipboardWriter ?? WriteTextToClipboard;
         _openNewRemoteProbe = openNewRemoteProbe;
@@ -1458,6 +1481,55 @@ public partial class AboutViewModel : ObservableObject
 
     [RelayCommand]
     public void OpenIssueTracker() => _openUrl(IssueTrackerUrl);
+
+    /// <summary>
+    /// 三家镜像并发问，最快的那个说话。慢的只记日志，不挡路。
+    /// </summary>
+    [RelayCommand]
+    private async Task CheckUpdateAsync()
+    {
+        if (IsCheckingUpdate) return;
+
+        IsCheckingUpdate = true;
+        UpdateStatus = "正在连三家仓库…";
+        try
+        {
+            UpdateCheckResult result = await _updateChecker(AppVersion, CancellationToken.None).ConfigureAwait(true);
+            _updateDownloadUrl = result.DownloadUrl;
+            _updateReleasePage = result.Probes
+                .Where(p => p.Ok)
+                .OrderBy(p => p.ElapsedMs)
+                .Select(p => p.ReleasePage)
+                .FirstOrDefault(page => !string.IsNullOrEmpty(page));
+            UpdateAvailable = result.HasUpdate;
+
+            UpdateStatus = result.FailureMessage
+                ?? (result.HasUpdate
+                    ? $"有新版本 {result.LatestVersion}，{result.VersionSourceLabel} 最快"
+                    : $"已是最新 · {result.VersionSourceLabel} {result.VersionLatencyMs} 毫秒");
+
+            string probes = string.Join("；", result.Probes.Select(p => p.Ok
+                ? $"{p.Source.Label}={p.ElapsedMs}ms tag={p.Tag}"
+                : $"{p.Source.Label}=失败({p.Error})"));
+            AppLogger.Info($"检查更新：{probes}｜取版本={result.VersionSourceLabel}｜" +
+                           $"最新={result.LatestVersion ?? "未知"}｜当前={result.CurrentVersion}", "AboutViewModel");
+        }
+        catch (Exception ex)
+        {
+            UpdateAvailable = false;
+            UpdateStatus = $"检查更新失败：{ex.Message}";
+            AppLogger.Warn($"检查更新出错：{ex.Message}", "AboutViewModel");
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    /// <summary>没有安装包直链时退到发行版页面，别的镜像只放源码。</summary>
+    [RelayCommand]
+    private void DownloadUpdate() =>
+        _openUrl(_updateDownloadUrl ?? _updateReleasePage ?? ProjectHomeUrl);
 
     /// <summary>
     /// 交给桌面 Explorer 打开，浏览器就不会继承本程序的管理员令牌。

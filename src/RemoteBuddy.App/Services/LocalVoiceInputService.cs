@@ -56,13 +56,24 @@ public readonly record struct VoiceInputResult(string Text, VoiceInputOutcome Ou
 /// </summary>
 public sealed class LocalVoiceInputService
 {
+    /// <summary>
+    /// 粘贴与回车之间的空档。
+    ///
+    /// 文字是走 Ctrl+V 注入的，而目标程序处理粘贴不一定是同步的：黏贴键先到、
+    /// 内容后落进输入框。紧接着就按回车，那一记回车会打在还空着的输入框上，
+    /// 表现为「字进去了、没发出去」，而且只在部分程序、部分时机出现 —— 正好是
+    /// 「有时候不自动回车」的样子。留出这点空档，让内容先落定。
+    /// </summary>
+    internal static readonly TimeSpan DefaultEnterSettleDelay = TimeSpan.FromMilliseconds(120);
+
     private static int _nextSessionId;
 
     private readonly ICommonPhraseInserter _inserter;
     private readonly Func<string> _recognize;
     private readonly Action _resetBuffer;
-    private readonly Action _sendEnter;
+    private readonly Func<bool> _sendEnter;
     private readonly Func<SpeechEmptyReason>? _emptyReason;
+    private readonly TimeSpan _enterSettleDelay;
     private bool _sendEnterAfterInsert;
     private CommonPhraseTarget? _capturedTarget;
 
@@ -76,9 +87,10 @@ public sealed class LocalVoiceInputService
         ICommonPhraseInserter inserter,
         Func<string> recognize,
         Action resetBuffer,
-        Action sendEnter,
+        Func<bool> sendEnter,
         bool sendEnterAfterInsert = true,
-        Func<SpeechEmptyReason>? emptyReason = null)
+        Func<SpeechEmptyReason>? emptyReason = null,
+        TimeSpan? enterSettleDelay = null)
     {
         _inserter = inserter ?? throw new ArgumentNullException(nameof(inserter));
         _recognize = recognize ?? throw new ArgumentNullException(nameof(recognize));
@@ -86,6 +98,7 @@ public sealed class LocalVoiceInputService
         _sendEnter = sendEnter ?? throw new ArgumentNullException(nameof(sendEnter));
         _sendEnterAfterInsert = sendEnterAfterInsert;
         _emptyReason = emptyReason;
+        _enterSettleDelay = enterSettleDelay ?? DefaultEnterSettleDelay;
     }
 
     /// <summary>
@@ -244,9 +257,19 @@ public sealed class LocalVoiceInputService
             return (new VoiceInputResult(text, VoiceInputOutcome.Inserted, false), decodeMs, ElapsedMs(injectStart, Stopwatch.GetTimestamp()));
         }
 
+        // 等粘贴落地再按回车，否则回车会打在还空着的输入框上（见 DefaultEnterSettleDelay）。
+        if (_enterSettleDelay > TimeSpan.Zero) Thread.Sleep(_enterSettleDelay);
+
         try
         {
-            _sendEnter();
+            // 回车键本身可能按下去了却没送到（被更高权限窗口拦、锁定在工作站等）。
+            // 以前这里不看返回值就报「已发送回车」，真出事时日志会把人骗过去。
+            if (!_sendEnter())
+            {
+                AppLogger.Warn("回车键没能发出（文字已上屏）", "LocalVoiceInput");
+                return (new VoiceInputResult(text, VoiceInputOutcome.Inserted, false), decodeMs, ElapsedMs(injectStart, Stopwatch.GetTimestamp()));
+            }
+
             AppLogger.Info("已发送回车", "LocalVoiceInput");
             return (new VoiceInputResult(text, VoiceInputOutcome.Inserted, true), decodeMs, ElapsedMs(injectStart, Stopwatch.GetTimestamp()));
         }

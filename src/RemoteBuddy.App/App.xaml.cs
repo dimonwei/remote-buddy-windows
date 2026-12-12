@@ -354,6 +354,11 @@ public partial class App : Application
             }
         }
 
+        // 上面那一次连接在开机冷启动时几乎必然失败：蓝牙栈刚上电、遥控器还在休眠。
+        // 失败之后原来没有任何重试，于是按键和语音全都不通，要等用户自己去按遥控器
+        // 或者把窗口打开才恢复。这里补一轮有界重试（1s → 60s，逐次退让）。
+        _bluetoothManager.NotifyStartupReconnect();
+
         if (!showedInitialSetup && startupWizardMode is { } resumedMode)
             ShowWizardWindow(resumedMode);
 

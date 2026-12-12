@@ -13,6 +13,13 @@ internal sealed class BluetoothAutoReconnectCoordinator : IDisposable
 {
     internal static readonly int[] RetryDelaysMs = [1000, 2000, 4000];
     internal static readonly int[] ResumeSweepDelaysMs = [1200, 3500];
+
+    /// <summary>
+    /// 开机冷启动的重试时间表。开机后十秒内蓝牙栈往往还没稳、遥控器也还在睡觉，
+    /// 只有一次连接尝试必然打空，所以拉成一分多钟、逐次退让。
+    /// </summary>
+    internal static readonly int[] StartupSweepDelaysMs = [1000, 3000, 7000, 15000, 30000, 60000];
+
     internal const int DisconnectProbeDelayMs = 1500;
     internal const int HidArrivalDebounceMs = 500;
     internal const int HidArrivalMinIntervalMs = 1000;
@@ -41,6 +48,7 @@ internal sealed class BluetoothAutoReconnectCoordinator : IDisposable
     private bool _pendingHidArrivalAll;
     private long _nextOperationVersion;
     private CancellationTokenSource? _resumeSweepCts;
+    private CancellationTokenSource? _startupSweepCts;
     private CancellationTokenSource? _hidArrivalCts;
     private long _lastHidArrivalProbeMs;
     private bool _disposed;
@@ -621,6 +629,109 @@ internal sealed class BluetoothAutoReconnectCoordinator : IDisposable
         await ProbeAndConnectTargetAsync(address, reason: "disconnect_probe", respectRetryBudget: false).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 开机/冷启动后的一轮有界重试。
+    ///
+    /// 与 <see cref="NotifySystemResume"/> 的区别只有一点，但很关键：它不看 OS 侧的连接状态。
+    /// BLE 遥控器只能由设备侧发起连接，所以开机时「未连接」是常态，而
+    /// <see cref="ProbeAndConnectTargetAsync"/> 一律先问 OS「是否已连接」，答否就直接放弃 ——
+    /// 于是 Program 启动时那一次尝试失败之后，整条链路就再无第二次尝试，
+    /// 直到用户自己去按遥控器或者开窗口。这条扫描就是补上「再无第二次」。
+    /// </summary>
+    public void StartStartupSweep()
+    {
+        CancellationTokenSource? oldCts = null;
+        CancellationTokenSource? newCts = null;
+
+        lock (_lock)
+        {
+            if (_disposed) return;
+
+            bool anyEligible = _targets.Values.Any(state => state.IsTarget && !state.SuppressedByUser);
+            oldCts = DetachCts(ref _startupSweepCts);
+            if (anyEligible)
+            {
+                newCts = new CancellationTokenSource();
+                _startupSweepCts = newCts;
+            }
+        }
+
+        CancelAndDispose(oldCts);
+
+        if (newCts != null)
+        {
+            _ = RunStartupSweepAsync(newCts);
+        }
+    }
+
+    private async Task RunStartupSweepAsync(CancellationTokenSource cts)
+    {
+        CancellationToken token = cts.Token;
+        try
+        {
+            int elapsed = 0;
+            foreach (int targetMs in StartupSweepDelaysMs)
+            {
+                int stepDelay = Math.Max(0, targetMs - elapsed);
+                elapsed = targetMs;
+                await _delayAsync(stepDelay, token).ConfigureAwait(false);
+                if (token.IsCancellationRequested) return;
+
+                if (SweepConnectTargets("startup")) return;
+            }
+
+            AppLogger.Info("开机重连扫描结束：遥控器仍未建立链路", "BluetoothManager");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                if (ReferenceEquals(_startupSweepCts, cts))
+                {
+                    _startupSweepCts = null;
+                }
+            }
+            try { cts.Dispose(); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// 对每个「在册、未被用户主动断开、还没就绪」的目标直接发起连接，不问 OS 侧状态。
+    /// 返回值是「所有目标都已就绪（或没有目标）」，供调用方决定要不要继续扫描。
+    /// </summary>
+    private bool SweepConnectTargets(string reason)
+    {
+        ulong[] pending;
+        bool allReady;
+
+        lock (_lock)
+        {
+            if (_disposed) return true;
+
+            var eligible = _targets
+                .Where(pair => pair.Value.IsTarget && !pair.Value.SuppressedByUser)
+                .ToArray();
+            if (eligible.Length == 0) return true;
+
+            allReady = eligible.All(pair => _isDeviceReady(pair.Key));
+            pending = eligible
+                .Where(pair => !_isDeviceReady(pair.Key) &&
+                               pair.Value.InFlightConnect is not { IsCompleted: false })
+                .Select(pair => pair.Key)
+                .ToArray();
+
+            foreach (ulong address in pending)
+            {
+                _ = StartConnectLocked(address, _targets[address], isUserInitiated: false, reason);
+            }
+        }
+
+        return allReady;
+    }
+
     private async Task RunResumeSweepAsync(CancellationTokenSource cts)
     {
         CancellationToken token = cts.Token;
@@ -797,6 +908,7 @@ internal sealed class BluetoothAutoReconnectCoordinator : IDisposable
             toCancel = new List<CancellationTokenSource?>
             {
                 DetachCts(ref _resumeSweepCts),
+                DetachCts(ref _startupSweepCts),
                 DetachCts(ref _hidArrivalCts)
             };
             foreach (var state in _targets.Values)
