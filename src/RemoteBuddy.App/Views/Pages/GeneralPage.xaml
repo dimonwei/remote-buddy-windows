@@ -170,6 +170,9 @@
                                   AutomationProperties.LabeledBy="{Binding ElementName=VoiceSegmentLabel}"/>
                         <TextBlock x:Name="VoiceSegmentLabel" Text="停顿就自动上屏" Style="{StaticResource SettingLabelStyle}"/>
                     </DockPanel>
+                    <TextBlock Text="只用按一下开始、再按一下停，按住说话暂时不能选。"
+                               Style="{StaticResource HintTextStyle}" Margin="0,5,0,0"
+                               Visibility="{Binding ContinuousVoiceSegmentation, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
                     <DockPanel Margin="0,11,0,0">
                         <ListBox DockPanel.Dock="Right" Style="{StaticResource SegmentedListBoxStyle}"
@@ -225,6 +228,9 @@
 
                     <TextBlock Text="每行一个词，建议 50 个以内。" Style="{StaticResource HintTextStyle}"
                                Margin="0,9,0,0"/>
+                    <TextBlock Text="清单文件改过了，点「重新加载」才生效。" Style="{StaticResource HintTextStyle}"
+                               Margin="0,3,0,0"
+                               Visibility="{Binding HotwordsStale, Converter={StaticResource BoolToVisibilityConverter}}"/>
                     <TextBlock Text="{Binding HotwordHint}" Style="{StaticResource HintTextStyle}"
                                Margin="0,3,0,0"
                                Visibility="{Binding HotwordHint, Converter={StaticResource StringToVisibilityConverter}}"/>

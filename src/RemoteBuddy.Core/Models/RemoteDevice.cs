@@ -212,10 +212,21 @@ public partial class RemoteDevice : ObservableObject
     [JsonIgnore]
     public string IllustrationSource => "/Resources/ChromecastG9N9NPhoto.png";
 
+    /// <summary>
+    /// 「按住说话」能不能选。开启「停顿就自动上屏」时锁成不能选：
+    /// 那种模式靠停顿判断一句话说完，按住说话是「松手才算说完」，两者互斥。
+    /// 这个标志不入配置，每次启动由通用页按配置重新算。
+    /// </summary>
+    [ObservableProperty]
+    [property: JsonIgnore]
+    private bool _isHoldToTalkSelectable = true;
+
     [JsonIgnore]
-    public string VoiceModeHelp => VoiceButtonMode == G9N9NVoiceButtonMode.SmartToggle
-        ? "按一下开始说话，再按一下停。"
-        : "按住说话，松手就停。";
+    public string VoiceModeHelp => !IsHoldToTalkSelectable
+        ? "「停顿就自动上屏」开着，这里只能按一下开始、再按一下停。"
+        : VoiceButtonMode == G9N9NVoiceButtonMode.SmartToggle
+            ? "按一下开始说话，再按一下停。"
+            : "按住说话，松手就停。";
 
     [JsonIgnore]
     public bool IsSmartToggleMode
@@ -238,13 +249,19 @@ public partial class RemoteDevice : ObservableObject
         get => VoiceButtonMode == G9N9NVoiceButtonMode.HoldToTalk;
         set
         {
-            if (value && VoiceButtonMode != G9N9NVoiceButtonMode.HoldToTalk)
+            // 锁住时即使有人（配置回放、界面残留绑定）把它设成 true 也不接受。
+            if (value && IsHoldToTalkSelectable && VoiceButtonMode != G9N9NVoiceButtonMode.HoldToTalk)
             {
                 VoiceButtonMode = G9N9NVoiceButtonMode.HoldToTalk;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsSmartToggleMode));
             }
         }
+    }
+
+    partial void OnIsHoldToTalkSelectableChanged(bool value)
+    {
+        OnPropertyChanged(nameof(VoiceModeHelp));
     }
 
     partial void OnVoiceButtonModeChanged(G9N9NVoiceButtonMode value)

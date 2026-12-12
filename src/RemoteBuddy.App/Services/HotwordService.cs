@@ -96,6 +96,27 @@ public static class HotwordService
         }
     }
 
+    /// <summary>
+    /// 清单文件的「版本戳」：修改时间与字节数拼成一个数。改了文件它就会变。
+    ///
+    /// 引擎只在初始化时读一次热词（这是它自己的限制），所以「文件改了、但还没
+    /// 重载」只能靠比这个戳发现 —— 不比的话界面会一直说「当前生效 N 个词」，
+    /// 而实际生效的是上一份清单。
+    /// </summary>
+    public static long FileStamp()
+    {
+        try
+        {
+            var info = new FileInfo(UserFilePath);
+            if (!info.Exists) return 0;
+            return info.LastWriteTimeUtc.Ticks ^ info.Length;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     /// <summary>用系统默认程序打开清单。文件不存在时先建一份空模板出来。</summary>
     public static bool OpenInEditor()
     {

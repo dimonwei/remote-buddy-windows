@@ -833,6 +833,11 @@ public partial class EnvironmentViewModel : ObservableObject
     }
 }
 
+/// <summary>重建识别引擎的结果：换没换成，以及给用户看的那句话。</summary>
+/// <param name="Ok">引擎真的换上了。换失败时清单里的新热词还没生效。</param>
+/// <param name="Message">界面上直接显示的一句。</param>
+internal readonly record struct HotwordReloadResult(bool Ok, string Message);
+
 public partial class GeneralViewModel : ObservableObject, IDisposable
 {
     private readonly ConfigService _config;
@@ -917,9 +922,9 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
     // 重建要读上百 MB 模型、大约三秒，放在后台跑，跑完再把新引擎换上去。
     // 界面这边只负责点按钮和把结果如实说出来。
 
-    /// <summary>重建识别引擎并换上去，返回一句给用户看的话。由 App 接真实实现。</summary>
-    internal Func<Task<string>> HotwordReloader { get; set; } =
-        () => Task.FromResult("识别引擎还没就绪，等几秒再试。");
+    /// <summary>重建识别引擎并换上去，返回结果。由 App 接真实实现。</summary>
+    internal Func<Task<HotwordReloadResult>> HotwordReloader { get; set; } =
+        () => Task.FromResult(new HotwordReloadResult(false, "识别引擎还没就绪，等几秒再试。"));
 
     /// <summary>用系统默认程序打开清单，返回是否打开成功。</summary>
     internal Func<bool> HotwordEditor { get; set; } = HotwordService.OpenInEditor;
@@ -929,6 +934,58 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
 
     /// <summary>清单状态那一行：几个词、有没有超上限。</summary>
     public string HotwordSummary => HotwordService.DescribeCount(HotwordCounter());
+
+    /// <summary>清单文件的版本戳；测试里换成固定值，不碰真实文件。</summary>
+    internal Func<long> HotwordStamper { get; set; } = HotwordService.FileStamp;
+
+    /// <summary>
+    /// 引擎装载时那份清单的版本戳。第一次比对时取基准 —— 构造这个界面对象的时刻
+    /// 和引擎真正读清单的时刻不完全同步，早取没意义。
+    /// </summary>
+    private long? _hotwordStampAtLoad;
+
+    private bool _hotwordsStale;
+
+    /// <summary>文件改过了、但还没重建引擎 —— 这时说的「生效几个词」是旧清单。</summary>
+    public bool HotwordsStale
+    {
+        get => _hotwordsStale;
+        private set => SetProperty(ref _hotwordsStale, value);
+    }
+
+    /// <summary>比对版本戳。进通用页和每次刷新状态时调一下，够及时也够便宜。</summary>
+    private void RefreshHotwordStale()
+    {
+        try
+        {
+            long stamp = HotwordStamper();
+            if (_hotwordStampAtLoad is not { } baseline)
+            {
+                _hotwordStampAtLoad = stamp;
+                return;
+            }
+            if (stamp == baseline) return;
+            HotwordsStale = true;
+        }
+        catch
+        {
+            // 读不到时间戳就当没变化，不要把界面搅出个假警报。
+        }
+    }
+
+    /// <summary>重建成功之后把基准戳挪到当前版本，提示随之收起。</summary>
+    private void AcceptHotwordStamp()
+    {
+        try
+        {
+            _hotwordStampAtLoad = HotwordStamper();
+        }
+        catch
+        {
+            return;
+        }
+        HotwordsStale = false;
+    }
 
     /// <summary>清单文件的完整路径，显示在界面上，用户要知道该往哪个文件里写。</summary>
     public string HotwordFilePath => HotwordService.UserFilePath;
@@ -965,7 +1022,10 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
         HotwordHint = "正在重建识别引擎，大约三秒…";
         try
         {
-            HotwordHint = await HotwordReloader();
+            var result = await HotwordReloader();
+            HotwordHint = result.Message;
+            // 只有真换成功了才把基准戳挪过来，否则那句「清单改过了」还该留着。
+            if (result.Ok) AcceptHotwordStamp();
         }
         finally
         {
@@ -1048,6 +1108,10 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
     /// 停顿自动分段上屏：一直说着不用按键，说完一段停顿一下就自动上屏，
     /// 接着继续说下一段。判断靠音频电平，停顿判定与最短一段都在
     /// <see cref="VoiceSegmentationTracker"/> 里，这里只负责读写配置。
+    ///
+    /// 打开它会锁掉「按住说话」：这套模式判断一句话说完靠的是停顿，
+    /// 而按住说话是「松手才算说完」，两者不能同时成立。锁的动作必须落到
+    /// 配置里那台设备上 —— 只把界面灰掉，运行时照样按旧模式跑。
     /// </summary>
     private bool _continuousVoiceSegmentation;
     public bool ContinuousVoiceSegmentation
@@ -1055,13 +1119,60 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
         get => _continuousVoiceSegmentation;
         set
         {
-            if (SetProperty(ref _continuousVoiceSegmentation, value))
+            if (!SetProperty(ref _continuousVoiceSegmentation, value)) return;
+
+            _config.Update(cfg => cfg.ContinuousVoiceSegmentation = value);
+            LockHoldToTalkForSegmentation(value);
+            if (value) NotifyVoiceModeLocked();
+            OnPropertyChanged(nameof(VoiceInputSummary));
+            PreferencesChanged?.Invoke();
+        }
+    }
+
+    /// <summary>开启时的告知弹框；测试里换成假实现，免得卡在对话框上。</summary>
+    internal static Func<bool>? ContinuousSegmentationNoticeHandler { get; set; }
+
+    private static void NotifyVoiceModeLocked()
+    {
+        if (ContinuousSegmentationNoticeHandler != null)
+        {
+            ContinuousSegmentationNoticeHandler();
+            return;
+        }
+        if (DevicesViewModel.IsRunningInTestHost()) return;
+
+        System.Windows.MessageBox.Show(
+            "开启后只用「按一下开始说话，再按一下停」这一种触发方式。\n\n" +
+            "停顿上屏靠停顿判断一句话说完，而按住说话要松手才算说完。「按住说话」已经切掉，\n" +
+            "关掉这个开关就恢复两种都能选。",
+            "触发方式已切换",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
+    }
+
+    /// <summary>
+    /// 按配置把每台设备的「按住说话」可选状态对齐；锁定开启时顺手把已经
+    /// 停在按住说话的设备切回按一下，并通知蓝牙层刷新。
+    /// </summary>
+    private void LockHoldToTalkForSegmentation(bool segmented)
+    {
+        bool locked = false;
+        foreach (var device in _config.Current.Devices)
+        {
+            device.IsHoldToTalkSelectable = !segmented;
+            if (segmented && device.VoiceButtonMode != G9N9NVoiceButtonMode.SmartToggle)
             {
-                _config.Update(cfg => cfg.ContinuousVoiceSegmentation = value);
-                OnPropertyChanged(nameof(VoiceInputSummary));
-                PreferencesChanged?.Invoke();
+                device.VoiceButtonMode = G9N9NVoiceButtonMode.SmartToggle;
+                _bt.SetDeviceVoiceSettings(device);
+                locked = true;
             }
         }
+
+        // 设备列表还没建（首启向导期间）时，至少让蓝牙层当前那台也切过来。
+        if (!segmented) return;
+        if (locked) _config.Save();
+        else if (_bt.VoiceButtonMode != G9N9NVoiceButtonMode.SmartToggle)
+            _bt.VoiceButtonMode = G9N9NVoiceButtonMode.SmartToggle;
     }
 
     private bool _hideSuccessActionFeedback;
@@ -1239,6 +1350,12 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
         _hideSuccessActionFeedback = _config.Current.HideSuccessActionFeedback;
         _sendEnterAfterInsert = _config.Current.VoiceInput.SendEnterAfterInsert;
 
+        // 上次关程序时「停顿就自动上屏」是开着的，这次一进来设备页那两个单选钮
+        // 就该是锁着的样子 —— 等用户先逛到通用页再纠正，中间那段时间能在设备页
+        // 把触发方式改成按住说话，配出来的组合运行时是走不通的。
+        _continuousVoiceSegmentation = _config.Current.ContinuousVoiceSegmentation;
+        LockHoldToTalkForSegmentation(_continuousVoiceSegmentation);
+
         _connectionChangedHandler = (_, _, _) =>
         {
             if (System.Windows.Application.Current?.Dispatcher != null)
@@ -1276,6 +1393,8 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
     public void RefreshState()
     {
         SyncFromConfig();
+        // 热词文件可能刚被脚本改过：顺手比一下版本戳，界面上的提醒才跟得上。
+        RefreshHotwordStale();
         OnPropertyChanged(nameof(VoiceAutoStopMinutes));
 
         if (_permissionDetails is { } details) details.RefreshStatus();
@@ -1311,6 +1430,9 @@ public partial class GeneralViewModel : ObservableObject, IDisposable
         SetProperty(ref _minimizeToTrayOnClose, _config.Current.MinimizeToTrayOnClose, nameof(MinimizeToTrayOnClose));
         SetProperty(ref _sendEnterAfterInsert, _config.Current.VoiceInput.SendEnterAfterInsert, nameof(SendEnterAfterInsert));
         SetProperty(ref _continuousVoiceSegmentation, _config.Current.ContinuousVoiceSegmentation, nameof(ContinuousVoiceSegmentation));
+        // 启动时按配置把「按住说话」的可选状态对齐 —— 上次开着停顿上屏的话，
+        // 这次一进来两个单选钮就该是锁着的样子，不必等用户重新拨一次开关。
+        LockHoldToTalkForSegmentation(_config.Current.ContinuousVoiceSegmentation);
         if (SetProperty(ref _hideAllActionFeedback, _config.Current.HideAllActionFeedback, nameof(HideAllActionFeedback)))
         {
             OnPropertyChanged(nameof(IsSuccessActionFeedbackToggleEnabled));

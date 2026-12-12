@@ -128,28 +128,28 @@ public partial class App : Application
     /// 所以「改完立刻生效」只能靠重建引擎。重建在后台跑，约三秒，
     /// 旧引擎撑到新引擎换上去为止 —— 中间这段时间语音输入照常可用。
     /// </summary>
-    private async Task<string> ReloadHotwordsAsync()
+    private async Task<HotwordReloadResult> ReloadHotwordsAsync()
     {
-        if (_bluetoothManager is null) return "程序还没启动完，稍后再试。";
+        if (_bluetoothManager is null) return new(false, "程序还没启动完，稍后再试。");
 
         int count = Services.HotwordService.CountWords();
         try
         {
             var recognizer = await Task.Run(TryCreateSpeechRecognizer);
-            if (recognizer is null) return "识别引擎重建失败，热词没换。详情看日志。";
+            if (recognizer is null) return new(false, "识别引擎重建失败，热词没换。详情看日志。");
 
             var previous = _bluetoothManager.AttachSpeechRecognizer(recognizer);
             DisposeRecognizerInBackground(previous);
 
             AppLogger.Info($"热词已重新加载：{count} 个词", "App");
-            return count == 0
+            return new(true, count == 0
                 ? "已重新加载：清单是空的，现在不启用热词。"
-                : $"已重新加载，{count} 个热词立刻生效。";
+                : $"已重新加载，{count} 个热词立刻生效。");
         }
         catch (Exception ex)
         {
             AppLogger.Error("重新加载热词失败", ex, "App");
-            return "重新加载失败，详情看日志。";
+            return new(false, "重新加载失败，详情看日志。");
         }
     }
 
