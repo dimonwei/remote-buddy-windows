@@ -1,8 +1,10 @@
 // Copyright (C) 2026 Remote Buddy Contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Runtime.InteropServices;
 using System.Text;
 using RemoteBuddy.Core.Bluetooth;
+using RemoteBuddy.Core.Diagnostics;
 
 namespace RemoteBuddy.Platform.Windows.Audio;
 
@@ -31,6 +33,14 @@ public sealed class LocalSpeechRecognizerOptions
     /// 热词提权分值。默认 1.5，通常 2 到 4 即可明显生效；过高会误伤正常语句。
     /// </summary>
     public float HotwordsScore { get; init; } = 3.0f;
+
+    /// <summary>
+    /// 原生解码崩溃时的通知。引擎自身没法重建自己（模型路径、热词都在上层），
+    /// 只能喊一声，由装载它的人换一个新的上来。
+    ///
+    /// 回调发生在解码线程上，实现方不要在里面做耗时的事。
+    /// </summary>
+    public Action? OnFaulted { get; init; }
 }
 
 /// <summary>
@@ -46,6 +56,21 @@ public sealed class LocalSpeechRecognizer : IDisposable
     private const string DecoderFile = "decoder-epoch-99-avg-1.onnx";
     private const string JoinerFile = "joiner-epoch-99-avg-1.int8.onnx";
     private const string TokensFile = "tokens.txt";
+
+    /// <summary>音频采样率。写入端与模型都固定 16kHz，没有第二个值。</summary>
+    private const int SampleRate = 16000;
+
+    /// <summary>
+    /// 单次送进原生解码器的音频上限（秒）。
+    ///
+    /// 真机日志里三次 <c>SEHException @ Decode</c> 的会话时长是 73.8 / 46.4 / 50.3 秒，
+    /// 而 30 秒以内的 116 次一次都没崩 —— 原生层对单次输入长度是有上限的。
+    /// 原来是「整段一次塞」：说得越久越容易炸，而且一炸之后句柄就废了。
+    /// 现在按 20 秒切片分别解码，单次输入恒在安全范围内。
+    /// </summary>
+    internal const int MaxChunkSeconds = 20;
+
+    private const int ChunkSamples = SampleRate * MaxChunkSeconds;
 
     private readonly object _gate = new();
 
@@ -66,9 +91,19 @@ public sealed class LocalSpeechRecognizer : IDisposable
     /// </summary>
     private int _activeRecognitions;
 
+    /// <summary>原生解码崩过没有。崩过之后这个句柄就不该再用了。</summary>
+    private int _faulted;
+
+    /// <summary>故障通知只发一次：一次会话里崩一段和崩三段，对上层是同一件事。</summary>
+    private int _faultNotified;
+
+    private readonly Action? _onFaulted;
+
     public LocalSpeechRecognizer(LocalSpeechRecognizerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+
+        _onFaulted = options.OnFaulted;
 
         string encoder = Path.Combine(options.ModelDirectory, EncoderFile);
         string decoder = Path.Combine(options.ModelDirectory, DecoderFile);
@@ -175,6 +210,15 @@ public sealed class LocalSpeechRecognizer : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
+            // 引擎崩过一次之后句柄就不可用了，再送只会重复崩。
+            // 上层看到这个空结果 + 「引擎故障」就会去重建，不是当成用户没说话。
+            if (IsFaulted)
+            {
+                _buffer.Clear();
+                LastEmptyReason = SpeechEmptyReason.NoEngine;
+                return string.Empty;
+            }
+
             // 少于 0.1 秒的音频几乎必然是误触，不送进模型。
             if (_buffer.Count < 1600)
             {
@@ -203,16 +247,16 @@ public sealed class LocalSpeechRecognizer : IDisposable
             // 同一个引擎同时只跑一路解码。原本这里是裸调用，两路进来就是未定义行为。
             lock (_decodeGate)
             {
-                using var stream = recognizer.CreateStream();
-                stream.AcceptWaveform(16000, samples);
-                recognizer.Decode(stream);
-                text = NormalizeRecognizedText(stream.Result.Text);
+                text = DecodeInChunks(recognizer, samples);
             }
 
             // 空结果的两种来源必须分开：静音是采集的锅，没吐出字是模型的锅。
+            // 崩过的那一段不算「没听清」—— 那时报告的是引擎状态，不是用户的口齿。
             LastEmptyReason = text.Length > 0
                 ? SpeechEmptyReason.None
-                : IsEssentiallySilent(samples) ? SpeechEmptyReason.TooQuiet : SpeechEmptyReason.NoTranscript;
+                : IsFaulted ? SpeechEmptyReason.NoEngine
+                : IsEssentiallySilent(samples) ? SpeechEmptyReason.TooQuiet
+                : SpeechEmptyReason.NoTranscript;
 
             return text;
         }
@@ -221,6 +265,111 @@ public sealed class LocalSpeechRecognizer : IDisposable
             ReleaseRecognition();
         }
     }
+
+    /// <summary>
+    /// 按 <see cref="MaxChunkSeconds"/> 切片逐段解码，按顺序拼起来。
+    ///
+    /// 中途某一段把原生层崩掉时，已经解出来的字照旧返回 —— 用户说了一分钟，
+    /// 前面几十秒的内容没道理跟着一起丢。故障标记同步置上，上层据此重建引擎。
+    /// </summary>
+    private string DecodeInChunks(SherpaOnnx.OfflineRecognizer recognizer, float[] samples)
+    {
+        if (samples.Length <= ChunkSamples)
+        {
+            try
+            {
+                return DecodeOnce(recognizer, samples);
+            }
+            catch (Exception ex) when (IsNativeFault(ex))
+            {
+                MarkFaulted(ex, samples.Length / (double)SampleRate);
+                return string.Empty;
+            }
+        }
+
+        var text = new StringBuilder(samples.Length / 3);
+        foreach ((int offset, int length) in ChunkPlan(samples.Length))
+        {
+            try
+            {
+                text.Append(DecodeOnce(recognizer, samples.AsSpan(offset, length).ToArray()));
+            }
+            catch (Exception ex) when (IsNativeFault(ex))
+            {
+                MarkFaulted(ex, offset / (double)SampleRate);
+                break;
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// 把总样本数切成若干段（偏移 + 长度），每段不超过 <see cref="MaxChunkSeconds"/> 秒。
+    /// 单独抽出来是因为这段切分是纯算术，能脱离模型直接验边界。
+    /// </summary>
+    internal static IEnumerable<(int Offset, int Length)> ChunkPlan(int totalSamples)
+    {
+        for (int offset = 0; offset < totalSamples; offset += ChunkSamples)
+        {
+            yield return (offset, Math.Min(ChunkSamples, totalSamples - offset));
+        }
+    }
+
+    private static string DecodeOnce(SherpaOnnx.OfflineRecognizer recognizer, float[] samples)
+    {
+        using var stream = recognizer.CreateStream();
+        stream.AcceptWaveform(SampleRate, samples);
+        recognizer.Decode(stream);
+        return NormalizeRecognizedText(stream.Result.Text);
+    }
+
+    /// <summary>
+    /// 异常链里有没有原生层崩溃。sherpa-onnx 的 <c>Decode</c> 抛的就是 SEHException。
+    /// </summary>
+    private static bool IsNativeFault(Exception? error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is SEHException) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>标记故障并通知一次。之后这个实例只会返回空，直到被换掉。</summary>
+    private void MarkFaulted(Exception error, double atSecond)
+    {
+        Volatile.Write(ref _faulted, 1);
+        AppLogger.Error(
+            $"语音解码原生崩溃（第 {atSecond:F1} 秒处），这个引擎不再使用，等上层重建",
+            error,
+            "SpeechRecognizer");
+
+        if (Interlocked.Exchange(ref _faultNotified, 1) == 1) return;
+
+        try
+        {
+            _onFaulted?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"故障通知回调抛错：{ex.Message}", "SpeechRecognizer");
+        }
+    }
+
+    /// <summary>
+    /// 引擎是否已经崩过。崩过之后本实例的所有识别都返回空。
+    /// 上层读它来判断「空结果」是引擎的锅还是用户没说话。
+    /// </summary>
+    public bool IsFaulted => Volatile.Read(ref _faulted) != 0;
+
+    /// <summary>
+    /// 测试用：把引擎摆成「已经崩过」的样子。真崩一次要长音频加运气，不可控，
+    /// 而「崩了之后不许再说没听清」这条逻辑必须有测试兜住。
+    /// </summary>
+    internal void MarkFaultedForTest() => Volatile.Write(ref _faulted, 1);
+
 
     /// <summary>
     /// 这一段音频是不是基本没声音。

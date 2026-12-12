@@ -1726,7 +1726,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             () => _bluetoothManager.ResetSpeechBuffer(),
             () => SendShortcutClickForTest("Enter"),
             sendEnterAfterInsert,
-            () => _bluetoothManager.LastSpeechEmptyReason);
+            () => _bluetoothManager.LastSpeechEmptyReason,
+            recognizerFaulted: () => _bluetoothManager.HasSpeechRecognizerFaulted);
 
         AppLogger.Info($"本地语音输入已启用，识别后{(sendEnterAfterInsert ? "自动发送回车" : "仅上屏")}", "MainViewModel");
 

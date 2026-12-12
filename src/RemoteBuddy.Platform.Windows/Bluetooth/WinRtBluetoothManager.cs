@@ -3022,6 +3022,9 @@ public sealed class WinRtBluetoothManager : IBluetoothManager
     public SpeechEmptyReason LastSpeechEmptyReason =>
         Volatile.Read(ref _speechRecognizer)?.LastEmptyReason ?? SpeechEmptyReason.NoEngine;
 
+    /// <summary>当前引擎是否已经崩过（崩过之后每次都会返回空，直到被换掉）。</summary>
+    public bool HasSpeechRecognizerFaulted => Volatile.Read(ref _speechRecognizer)?.IsFaulted == true;
+
     private void QueueVoiceStarted(ulong address, TaskCompletionSource<bool>? confirmation = null)
     {
         int connection = _connectionGeneration;

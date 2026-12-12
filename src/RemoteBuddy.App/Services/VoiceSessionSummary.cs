@@ -49,6 +49,9 @@ public static class VoiceSessionSummary
     {
         VoiceInputOutcome.Inserted => "已上屏",
         VoiceInputOutcome.InsertFailed => "注入失败",
+
+        // 引擎崩了要跟「没听清」分开记，否则日志里永远看不出这台机器在崩。
+        VoiceInputOutcome.RecognizerFailed => "引擎出错",
         _ => emptyReason switch
         {
             SpeechEmptyReason.TooShort => "空(太短)",

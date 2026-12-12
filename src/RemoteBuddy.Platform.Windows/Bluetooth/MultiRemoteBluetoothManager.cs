@@ -132,6 +132,12 @@ public sealed class MultiRemoteBluetoothManager : IBluetoothManager
     public SpeechEmptyReason LastSpeechEmptyReason =>
         ActiveVoiceOwner?.LastSpeechEmptyReason ?? SpeechEmptyReason.NoEngine;
 
+    /// <summary>
+    /// 识别引擎是否已经崩过。引擎实例是所有遥控器共用的，问谁都是同一个答案，
+    /// 这里直接看自己持有的那一份，不依赖当前有没有活跃会话。
+    /// </summary>
+    public bool HasSpeechRecognizerFaulted => _speechRecognizer?.IsFaulted == true;
+
     public void ExtendVoiceSession() => ActiveVoiceOwner?.ExtendVoiceSession();
 
     public IReadOnlyCollection<ulong> ConnectedDeviceAddresses => _remotes

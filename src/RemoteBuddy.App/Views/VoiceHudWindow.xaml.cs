@@ -11,6 +11,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using RemoteBuddy.App.Resources;
 using RemoteBuddy.App.Services;
+using RemoteBuddy.Core.Bluetooth;
 using RemoteBuddy.Core.Diagnostics;
 
 namespace RemoteBuddy.App.Views;
@@ -177,8 +178,10 @@ public partial class VoiceHudWindow : Window
     ///
     /// 已上屏 → 绿色对勾，秒数留着，随即收起；
     /// 识别出来但没打进去 → 文字自动留在剪贴板，一句话告诉用户去粘贴；
-    /// 没听清 → 一句话让用户重说。
-    /// 绝不在失败时报成功。
+    /// 引擎崩了 → 说明是程序自己的毛病、已经在重启，别让用户以为是自己没说清；
+    /// 误触（不到 0.1 秒）→ 什么都不说，安静收起；
+    /// 其余才报「没听清」。
+    /// 绝不在失败时报成功，也绝不把程序故障说成用户的口齿问题。
     /// </summary>
     public void EndSession(VoiceInputResult result)
     {
@@ -199,6 +202,14 @@ public partial class VoiceHudWindow : Window
             return;
         }
 
+        // 不到 0.1 秒的误触：多半是手滑蹭到语音键。既不是没听清，也没什么可重说的，
+        // 弹一句「没听清」只会让人怀疑自己刚才是不是说话了。
+        if (!result.HasText && result.EmptyReason == SpeechEmptyReason.TooShort)
+        {
+            _ = DismissAfterAsync(TimeSpan.FromMilliseconds(200), generation);
+            return;
+        }
+
         // 出问题：波形和秒数一起收起，整张卡只留一个图标 + 一句话。
         HideWaveAndDuration();
         NoteText.Visibility = Visibility.Visible;
@@ -211,6 +222,16 @@ public partial class VoiceHudWindow : Window
             SetGlyph(IconKind.Copy, DangerBrushKey);
             NoteText.Text = "没打进去，文字已复制到剪贴板";
             _ = DismissAfterAsync(TimeSpan.FromMilliseconds(3200), generation);
+            return;
+        }
+
+        // 引擎自己崩了：这是程序的问题，不是耳朵或嘴的问题。说清「在重启」，
+        // 用户才会等着下一次，而不是对着一句话反复重说。
+        if (result.IsRecognizerFailure)
+        {
+            SetGlyph(IconKind.Refresh, WorkingBrushKey);
+            NoteText.Text = "识别引擎出错，正在自动重启";
+            _ = DismissAfterAsync(TimeSpan.FromMilliseconds(2400), generation);
             return;
         }
 

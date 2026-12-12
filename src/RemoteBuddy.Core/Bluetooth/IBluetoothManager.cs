@@ -89,6 +89,15 @@ public interface IBluetoothManager : IDisposable
     /// <summary>上一次识别为空的原因，用于把白说率拆成「太短 / 静音 / 没听清 / 无引擎」。</summary>
     SpeechEmptyReason LastSpeechEmptyReason => SpeechEmptyReason.None;
 
+    /// <summary>
+    /// 识别引擎是不是已经崩过（原生解码崩溃）。
+    ///
+    /// 蓝牙层会把解码异常吞掉并返回空字符串 —— 异常不能顺着音频线程炸出去 ——
+    /// 所以「空结果」到了上层已经没有区别了。要有这个标志才能分清
+    /// 「用户没说清」和「引擎坏了」，否则界面只能一律播报「没听清」。
+    /// </summary>
+    bool HasSpeechRecognizerFaulted => false;
+
     /// <summary>把「最长时长」的计时起点挪到此刻：连续语音每上屏一段就重来一次。</summary>
     void ExtendVoiceSession() { }
 

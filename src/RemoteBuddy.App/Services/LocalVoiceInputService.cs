@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using RemoteBuddy.Core.Bluetooth;
 using RemoteBuddy.Core.Diagnostics;
 using RemoteBuddy.Core.Models;
@@ -23,7 +24,15 @@ public enum VoiceInputOutcome
     InsertFailed,
 
     /// <summary>识别出的文字已成功打进目标窗口。</summary>
-    Inserted
+    Inserted,
+
+    /// <summary>
+    /// 识别引擎自己出错了（原生解码崩溃）。
+    ///
+    /// 必须与 NoSpeech 分开：用户明明说了话，报「没听清」是谎报，
+    /// 会让人以为麦克风或自己的嘴有问题，而真正要做的是重启引擎。
+    /// </summary>
+    RecognizerFailed
 }
 
 /// <summary>
@@ -32,13 +41,21 @@ public enum VoiceInputOutcome
 /// <param name="Text">识别出的文字；没识别出来时为空字符串。</param>
 /// <param name="Outcome">会话结局。</param>
 /// <param name="EnterSent">是否真的发送了回车。</param>
-public readonly record struct VoiceInputResult(string Text, VoiceInputOutcome Outcome, bool EnterSent)
+/// <param name="EmptyReason">没出字时引擎给的原因，用来区分「太短」「静音」「没认出来」。</param>
+public readonly record struct VoiceInputResult(
+    string Text,
+    VoiceInputOutcome Outcome,
+    bool EnterSent,
+    SpeechEmptyReason EmptyReason = SpeechEmptyReason.None)
 {
     /// <summary>是否识别出了文字。</summary>
     public bool HasText => !string.IsNullOrWhiteSpace(Text);
 
     /// <summary>文字是否真的打进了目标窗口。</summary>
     public bool IsInserted => Outcome == VoiceInputOutcome.Inserted;
+
+    /// <summary>引擎自己崩了，不是用户没说清。</summary>
+    public bool IsRecognizerFailure => Outcome == VoiceInputOutcome.RecognizerFailed;
 }
 
 /// <summary>
@@ -90,7 +107,8 @@ public sealed class LocalVoiceInputService
         Func<bool> sendEnter,
         bool sendEnterAfterInsert = true,
         Func<SpeechEmptyReason>? emptyReason = null,
-        TimeSpan? enterSettleDelay = null)
+        TimeSpan? enterSettleDelay = null,
+        Func<bool>? recognizerFaulted = null)
     {
         _inserter = inserter ?? throw new ArgumentNullException(nameof(inserter));
         _recognize = recognize ?? throw new ArgumentNullException(nameof(recognize));
@@ -99,7 +117,16 @@ public sealed class LocalVoiceInputService
         _sendEnterAfterInsert = sendEnterAfterInsert;
         _emptyReason = emptyReason;
         _enterSettleDelay = enterSettleDelay ?? DefaultEnterSettleDelay;
+        _recognizerFaulted = recognizerFaulted;
     }
+
+    /// <summary>
+    /// 引擎是否已经处在「崩过一次、句柄可能坏了」的状态。
+    ///
+    /// 蓝牙层会把原生解码的异常吞掉并返回空字符串（它不能让异常顺着音频线程炸出去），
+    /// 所以这里必须有第二个信息来源，否则空结果一律会被当成「没听清」。
+    /// </summary>
+    private readonly Func<bool>? _recognizerFaulted;
 
     /// <summary>
     /// 最近一次识别出的文字。用于界面展示与排查问题。
@@ -203,6 +230,19 @@ public sealed class LocalVoiceInputService
         return result;
     }
 
+    /// <summary>
+    /// 异常链里有没有原生崩溃（sherpa-onnx 的 Decode 抛的就是 SEHException）。
+    /// 原生层崩过之后句柄通常已经不可用，继续用只会一路返回空。
+    /// </summary>
+    private static bool IsNativeFault(Exception? error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is SEHException) return true;
+        }
+        return false;
+    }
+
     private (VoiceInputResult Result, int DecodeMs, int InjectMs) RecognizeAndInsert(CommonPhraseTarget? target)
     {
         string text;
@@ -215,7 +255,12 @@ public sealed class LocalVoiceInputService
         {
             AppLogger.Error("语音识别调用失败", ex, "LocalVoiceInput");
             LastRecognizedText = string.Empty;
-            return (new VoiceInputResult(string.Empty, VoiceInputOutcome.NoSpeech, false), ElapsedMs(decodeStart, Stopwatch.GetTimestamp()), 0);
+            return (
+                new VoiceInputResult(
+                    string.Empty,
+                    IsNativeFault(ex) ? VoiceInputOutcome.RecognizerFailed : VoiceInputOutcome.NoSpeech,
+                    false),
+                ElapsedMs(decodeStart, Stopwatch.GetTimestamp()), 0);
         }
 
         int decodeMs = ElapsedMs(decodeStart, Stopwatch.GetTimestamp());
@@ -223,8 +268,17 @@ public sealed class LocalVoiceInputService
 
         if (string.IsNullOrWhiteSpace(text))
         {
+            SpeechEmptyReason reason = _emptyReason?.Invoke() ?? SpeechEmptyReason.None;
+
+            // 引擎崩过之后每次都会「很快返回空」，这不叫没听清，叫引擎坏了。
+            if (_recognizerFaulted?.Invoke() == true)
+            {
+                AppLogger.Warn("语音识别结果为空，但引擎已报故障，按引擎出错处理", "LocalVoiceInput");
+                return (new VoiceInputResult(string.Empty, VoiceInputOutcome.RecognizerFailed, false, reason), decodeMs, 0);
+            }
+
             AppLogger.Info("语音识别结果为空，不执行注入", "LocalVoiceInput");
-            return (new VoiceInputResult(string.Empty, VoiceInputOutcome.NoSpeech, false), decodeMs, 0);
+            return (new VoiceInputResult(string.Empty, VoiceInputOutcome.NoSpeech, false, reason), decodeMs, 0);
         }
 
         AppLogger.Info($"语音识别完成，共 {text.Length} 字：{text}", "LocalVoiceInput");

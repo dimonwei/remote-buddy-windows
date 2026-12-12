@@ -37,6 +37,12 @@ public partial class App : Application
     private VoiceHudWindow? _voiceHud;
     private bool _speechLoadStarted;
 
+    /// <summary>同一时间只允许一个引擎重建在跑。解码线程发现问题会直接喊，可能同时几个人喊。</summary>
+    private int _recognizerRebuilding;
+
+    /// <summary>重建失败后的冷却截止时刻（<see cref="Environment.TickCount64"/>）。</summary>
+    private long _recognizerRetryAfterMs;
+
     /// <summary>
     /// 接线语音提示浮层。浮层窗口只创建一次、反复复用，
     /// 且永不抢焦点——抢焦点会让识别结果打进浮层而不是用户正在输入的窗口。
@@ -57,8 +63,11 @@ public partial class App : Application
     /// <summary>
     /// 尝试创建本地语音识别引擎。任何失败都只记日志并返回 null，
     /// 让程序退回原版行为，绝不因模型问题而启动不了。
+    ///
+    /// 引擎挂的 <see cref="LocalSpeechRecognizerOptions.OnFaulted"/> 是「崩了叫我」：
+    /// 崩过的原生句柄不可用，只能整个换掉（见 <see cref="OnSpeechRecognizerFaulted"/>）。
     /// </summary>
-    private static RemoteBuddy.Platform.Windows.Audio.LocalSpeechRecognizer? TryCreateSpeechRecognizer()
+    private RemoteBuddy.Platform.Windows.Audio.LocalSpeechRecognizer? TryCreateSpeechRecognizer()
     {
         try
         {
@@ -78,6 +87,7 @@ public partial class App : Application
                     ModelDirectory = modelDir,
                     NumThreads = 4,
                     Hotwords = Services.HotwordService.Load(),
+                    OnFaulted = OnSpeechRecognizerFaulted,
                 });
             loadWatch.Stop();
 
@@ -442,6 +452,56 @@ public partial class App : Application
             catch (Exception ex)
             {
                 AppLogger.Warn($"释放旧识别引擎失败：{ex.Message}", "App");
+            }
+        });
+    }
+
+    /// <summary>
+    /// 识别引擎崩了之后的重建。崩过的原生句柄是废的，不换掉就会一直「没听清」——
+    /// 这正是真机上「说完了却提示没听清、而音频指示灯还在动」的原因。
+    ///
+    /// 重建要读上百 MB 模型、约三秒，所以丢后台跑；同时只允许一个在跑，
+    /// 失败之后冷却 30 秒再试 —— 偶发崩一次值得立刻重启，连着崩就说明另有原因，
+    /// 每说一句重建一次只会把 CPU 全烧在这上面。
+    /// </summary>
+    private void OnSpeechRecognizerFaulted()
+    {
+        if (Interlocked.Exchange(ref _recognizerRebuilding, 1) == 1) return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (Environment.TickCount64 < Volatile.Read(ref _recognizerRetryAfterMs))
+                {
+                    AppLogger.Warn("识别引擎仍在冷却期，本次不重建", "App");
+                    return;
+                }
+
+                AppLogger.Info("识别引擎已崩溃，开始后台重建", "App");
+                var recognizer = TryCreateSpeechRecognizer();
+                if (recognizer is null)
+                {
+                    Volatile.Write(ref _recognizerRetryAfterMs, Environment.TickCount64 + 30_000);
+                    AppLogger.Warn("识别引擎重建失败，30 秒后再试", "App");
+                    return;
+                }
+
+                var previous = _bluetoothManager?.AttachSpeechRecognizer(recognizer);
+                DisposeRecognizerInBackground(previous);
+
+                // 换成功就把冷却清零，下一次崩了还能立刻救。
+                Volatile.Write(ref _recognizerRetryAfterMs, 0);
+                AppLogger.Info("识别引擎已重建，语音输入恢复", "App");
+            }
+            catch (Exception ex)
+            {
+                Volatile.Write(ref _recognizerRetryAfterMs, Environment.TickCount64 + 30_000);
+                AppLogger.Error("重建识别引擎失败", ex, "App");
+            }
+            finally
+            {
+                Volatile.Write(ref _recognizerRebuilding, 0);
             }
         });
     }
